@@ -5,6 +5,7 @@
 :root,
 [data-mode="light"] {
   color-scheme: light;
+  color-scheme: only light;
   --bg-canvas: #F6F4F4;
   --bg-surface: #FFFFFF;
   --bg-surface-subtle: #FAF8F8;
@@ -87,6 +88,7 @@
   --mountain-opacity-login: 0.82;
   --mountain-opacity-page: 0.54;
   color-scheme: dark;
+  color-scheme: only dark;
 }
 
 /* --------------------------------------------------------------------------

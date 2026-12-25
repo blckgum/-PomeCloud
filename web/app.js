@@ -146,6 +146,7 @@ function applyTheme(themeId, opts = {}) {
   const preset =
     THEME_PRESETS.find((t) => t.id === themeId) || THEME_PRESETS[0];
   currentTheme = preset.id;
+  preloadUrls(themeAssetPair(preset.id));
   document.documentElement.setAttribute("data-theme", preset.id);
   if (opts.persist !== false) {
     try {
@@ -154,6 +155,7 @@ function applyTheme(themeId, opts = {}) {
     } catch (e) {}
   }
   updateThemeButtons();
+  updateModeButtons();
   if (opts.notify) toast(`已切换主题色：${preset.name}`);
 }
 
@@ -505,7 +507,7 @@ function commitModeDom(mode, persist) {
   const html = document.documentElement;
   html.setAttribute("data-mode", currentMode);
   const cs = document.querySelector('meta[name="color-scheme"]');
-  if (cs) cs.setAttribute("content", currentMode);
+  if (cs) cs.setAttribute("content", currentMode === "dark" ? "dark only" : "light only");
   const tc = document.querySelector('meta[name="theme-color"]');
   if (tc) {
     tc.setAttribute("content", currentMode === "dark" ? "#121012" : "#F6F4F4");
@@ -2186,6 +2188,13 @@ function aboutView() {
 
 function settingsView() {
   preloadThemeAssets(true);
+  preloadUrls([
+    ...themeAssetPair("burgundy"),
+    ...themeAssetPair("tianshan"),
+    ...themeAssetPair("ink"),
+    ...themeAssetPair("amber"),
+    ...themeAssetPair("pine"),
+  ]);
   const body = `
   <div class="settings-single-wrap">
     <section class="card stack">

@@ -30,7 +30,7 @@
   root.setAttribute("data-mountains", mountains);
   root.setAttribute("data-mood", mood);
   var cs = document.querySelector('meta[name="color-scheme"]');
-  if (cs) cs.setAttribute("content", mode);
+  if (cs) cs.setAttribute("content", mode === "dark" ? "dark only" : "light only");
   var tc = document.querySelector('meta[name="theme-color"]');
   if (tc) tc.setAttribute("content", mode === "dark" ? "#121012" : "#F6F4F4");
 })();
