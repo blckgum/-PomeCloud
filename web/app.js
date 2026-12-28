@@ -3064,6 +3064,7 @@ function passwordView() {
 }
 
 /* ---------------- ③-b 设置与关于 ---------------- */
+let appVersion = "1.7.4";
 function aboutView() {
   root.innerHTML = `
   <main class="hly-about">
@@ -3075,7 +3076,7 @@ function aboutView() {
     <article>
       <img class="about-logo" width="52" height="52" src="/static/about-logo.svg" alt="石榴云">
       <h1>石榴云 · 学生智慧管理系统</h1>
-      <p lang="en">Smart Student Management System · v1.5</p>
+      <p lang="en">Smart Student Management System · v${esc(appVersion)}</p>
       <p class="about-intro">本系统致力于通过数字化、信息化与智能化技术，构建高效、便捷、安全的学生综合管理平台。系统集学生信息管理、通知发布、日常生活及数据统计等功能于一体，优化日常管理流程，提升校园管理效率，推动学生管理工作的数字化转型。</p>
       <p><b>策划</b>　28届王睿 罗玉英老师</p>
       <p><b>作者</b>　28届武治宇 28届彭梓轩</p>
@@ -7557,7 +7558,9 @@ async function start() {
   if (location.protocol !== "file:" && "serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
-  demo = (await api("config")).demo;
+  const cfg = await api("config");
+  demo = Boolean(cfg && cfg.demo);
+  if (cfg && cfg.version) appVersion = String(cfg.version);
   try {
     me = await api("me");
   } catch (e) {

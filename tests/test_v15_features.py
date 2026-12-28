@@ -1312,6 +1312,7 @@ class V15Features(unittest.TestCase):
         cfg_res = client.get("/api/config")
         self.assertEqual(cfg_res.status_code, 200)
         self.assertEqual(cfg_res.headers.get("cache-control"), "private, no-store")
+        self.assertEqual(cfg_res.json().get("version"), "1.7.4")
 
     def test_calendar_personal_scope_time_and_teacher_forms(self):
         admin = self.login("admin")

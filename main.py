@@ -30,6 +30,7 @@ from storage import Storage
 
 BASE = Path(__file__).resolve().parent
 WEB = BASE / "web"
+APP_VERSION = "1.7.4"
 
 
 def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
@@ -63,7 +64,7 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
     app = FastAPI(
         lifespan=lifespan,
         title="石榴云",
-        version="1.5",
+        version=APP_VERSION,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -141,7 +142,7 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
 
     @app.get("/api/config")
     def config():
-        return {"demo": demo}
+        return {"demo": demo, "version": APP_VERSION}
 
     @app.get("/sw.js")
     def service_worker():
