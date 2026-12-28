@@ -5550,6 +5550,27 @@ html[data-mode="dark"] .cal-scope-tag.is-self {
   background: rgba(127, 127, 127, 0.18);
   color: var(--text-secondary);
 }
+#cal-form label {
+  min-width: 0;
+}
+#cal-form input[type="date"],
+#cal-form input[type="time"],
+#cal-form select {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  min-height: 42px;
+  padding: 8px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
 .hw-lines {
   display: none;
 }

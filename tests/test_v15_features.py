@@ -1299,7 +1299,7 @@ class V15Features(unittest.TestCase):
         root_res = client.get("/")
         self.assertEqual(root_res.status_code, 200)
         self.assertEqual(root_res.headers.get("cache-control"), "no-cache")
-        self.assertIn("v=1.7.4", root_res.text)
+        self.assertIn("v=1.7.5", root_res.text)
 
         js_res = client.get("/static/app.js?v=1.6.6")
         self.assertEqual(js_res.status_code, 200)
@@ -1312,7 +1312,7 @@ class V15Features(unittest.TestCase):
         cfg_res = client.get("/api/config")
         self.assertEqual(cfg_res.status_code, 200)
         self.assertEqual(cfg_res.headers.get("cache-control"), "private, no-store")
-        self.assertEqual(cfg_res.json().get("version"), "1.7.4")
+        self.assertEqual(cfg_res.json().get("version"), "1.7.5")
 
     def test_calendar_personal_scope_time_and_teacher_forms(self):
         admin = self.login("admin")

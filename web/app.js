@@ -3064,7 +3064,7 @@ function passwordView() {
 }
 
 /* ---------------- ③-b 设置与关于 ---------------- */
-let appVersion = "1.7.4";
+let appVersion = "1.7.5";
 function aboutView() {
   root.innerHTML = `
   <main class="hly-about">

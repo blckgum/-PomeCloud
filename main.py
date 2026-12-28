@@ -30,7 +30,7 @@ from storage import Storage
 
 BASE = Path(__file__).resolve().parent
 WEB = BASE / "web"
-APP_VERSION = "1.7.4"
+APP_VERSION = "1.7.5"
 
 
 def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
