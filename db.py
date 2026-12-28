@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS users(
 );
 CREATE INDEX IF NOT EXISTS roster ON users(role,active,grade,room);
 CREATE TABLE IF NOT EXISTS sessions(
- digest TEXT PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users, expires INTEGER NOT NULL
+ digest TEXT PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users, expires INTEGER NOT NULL,
+ revoked_reason TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS session_uid ON sessions(uid);
 CREATE TABLE IF NOT EXISTS failures(key TEXT NOT NULL, at INTEGER NOT NULL);
@@ -83,6 +84,56 @@ CREATE TABLE IF NOT EXISTS audit(
  id INTEGER PRIMARY KEY, actor INTEGER REFERENCES users, action TEXT NOT NULL,
  subject TEXT NOT NULL, created INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS anti_addiction_config(
+ id INTEGER PRIMARY KEY CHECK(id=1),
+ enabled INTEGER NOT NULL DEFAULT 1,
+ daily_limit_minutes INTEGER NOT NULL DEFAULT 30,
+ weekday_windows TEXT NOT NULL DEFAULT '[{"start":"12:00","end":"13:30"},{"start":"17:30","end":"21:00"}]',
+ weekend_all_day INTEGER NOT NULL DEFAULT 1,
+ updated INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS student_usage_daily(
+ uid INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ day TEXT NOT NULL,
+ weather_sec INTEGER NOT NULL DEFAULT 0,
+ news_sec INTEGER NOT NULL DEFAULT 0,
+ last_beat INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(uid, day)
+);
+CREATE INDEX IF NOT EXISTS student_usage_day ON student_usage_daily(day, uid);
+CREATE TABLE IF NOT EXISTS admin_chat_messages(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ sender INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL,
+ created INTEGER NOT NULL,
+ deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS admin_chat_id ON admin_chat_messages(id DESC);
+CREATE TABLE IF NOT EXISTS calendar_events(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ title TEXT NOT NULL,
+ event_date TEXT NOT NULL,
+ end_date TEXT NOT NULL DEFAULT '',
+ event_time TEXT NOT NULL DEFAULT '',
+ kind TEXT NOT NULL DEFAULT 'activity',
+ location TEXT NOT NULL DEFAULT '',
+ note TEXT NOT NULL DEFAULT '',
+ scope_mode TEXT NOT NULL DEFAULT 'all',
+ scope_grade TEXT NOT NULL DEFAULT '',
+ scope_room TEXT NOT NULL DEFAULT '',
+ scope_label TEXT NOT NULL DEFAULT '',
+ author INTEGER NOT NULL REFERENCES users,
+ created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS calendar_date ON calendar_events(event_date, id);
+CREATE TABLE IF NOT EXISTS feedback_replies(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ feedback_id INTEGER NOT NULL REFERENCES feedback(id) ON DELETE CASCADE,
+ sender INTEGER NOT NULL REFERENCES users(id),
+ body TEXT NOT NULL,
+ created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feedback_replies_fid ON feedback_replies(feedback_id, id ASC);
 """
 
 
@@ -129,6 +180,7 @@ def init(root):
                 AND v.verifier IS NULL""").fetchone():
                 raise RuntimeError("管理员凭据缺失，请恢复配套的 data/private 备份")
             additions = {
+                "sessions": {"revoked_reason": "TEXT NOT NULL DEFAULT ''"},
                 "feedback": {"deleted": "INTEGER NOT NULL DEFAULT 0"},
                 "media": {
                     "backend": "TEXT NOT NULL DEFAULT 'local'",
@@ -150,6 +202,13 @@ def init(root):
                     "deleted": "INTEGER NOT NULL DEFAULT 0",
                     "revision": "INTEGER NOT NULL DEFAULT 1",
                 },
+                "calendar_events": {
+                    "event_time": "TEXT NOT NULL DEFAULT ''",
+                    "scope_mode": "TEXT NOT NULL DEFAULT 'all'",
+                    "scope_grade": "TEXT NOT NULL DEFAULT ''",
+                    "scope_room": "TEXT NOT NULL DEFAULT ''",
+                    "scope_label": "TEXT NOT NULL DEFAULT ''",
+                },
             }
             for table, columns in additions.items():
                 existing = {
@@ -163,6 +222,10 @@ def init(root):
             )
             db.execute("""CREATE TRIGGER IF NOT EXISTS clear_recovery AFTER UPDATE OF password ON users
                 BEGIN UPDATE users SET recovery_at=NULL WHERE id=NEW.id; END;""")
+            db.execute("INSERT OR IGNORE INTO anti_addiction_config(id) VALUES(1)")
+            db.execute(
+                "UPDATE users SET department='新疆籍学生自管会' WHERE department='新疆籍学生联合会'"
+            )
     finally:
         db.close()
 

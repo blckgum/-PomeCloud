@@ -29,7 +29,7 @@ if not defined PY (
   if not errorlevel 1 set "PY=python"
 )
 if not defined PY (
-  echo [红柳云] 未找到 Python 3.12 或更高版本。
+  echo [石榴云] 未找到 Python 3.12 或更高版本。
   echo 请安装 Python 3.12 及以上版本（安装时勾选 Add to PATH），
   echo 或解压内置 runtime\python.exe 的免安装便携包。
   pause
@@ -46,6 +46,6 @@ if not "%PY%"==".venv\Scripts\python.exe" (
 exit /b 0
 
 :failed
-echo [红柳云] 启动失败：请检查 Python 版本、首次依赖下载（需要联网）以及 data 目录写入权限。
+echo [石榴云] 启动失败：请检查 Python 版本、首次依赖下载（需要联网）以及 data 目录写入权限。
 pause
 exit /b 1

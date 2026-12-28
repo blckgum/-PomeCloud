@@ -131,7 +131,9 @@ class Api(unittest.TestCase):
             )
 
         self.assertEqual(upload(b"not an image").status_code, 422)
-        self.assertEqual(upload(b"not a movie", "video/mp4").status_code, 422)
+        self.assertEqual(upload(b"not a movie", "video/mp4").status_code, 415)
+        self.assertEqual(upload(b"hello", "text/plain").status_code, 415)
+        self.assertEqual(upload(b"a,b", "text/csv").status_code, 415)
         file = io.BytesIO()
         Image.new("RGB", (12, 20)).save(file, "PNG")
         ident = upload(file.getvalue()).json()["id"]
@@ -212,7 +214,10 @@ class Api(unittest.TestCase):
         )
         self.assertEqual(c.get("/api/me").status_code, 401)
         c = self.login("user01", "different-pwd")
-        self.assertEqual(c.get("/api/posts").json(), [])
+        posts = c.get("/api/posts").json()
+        self.assertTrue(len(posts) >= 1)
+        self.assertTrue(all(p["kind"] == "notice" for p in posts))
+        self.assertEqual(c.get("/api/posts?kind=survey").json(), [])
         account = f"/api/accounts/{uid}"
         self.assertEqual(self.t.post(account + "/reset").status_code, 200)
         self.assertEqual(c.get("/api/me").status_code, 401)

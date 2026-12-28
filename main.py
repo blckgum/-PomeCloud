@@ -1,9 +1,12 @@
 import argparse
 import asyncio
+import mimetypes
 import socket
 import admin_store
 from contextlib import asynccontextmanager
 from pathlib import Path
+
+mimetypes.add_type("image/webp", ".webp")
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -12,6 +15,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import accounts
+import admin_chat
+import anti_addiction
+import calendar_api
 import live
 import media
 import publishing
@@ -56,8 +62,8 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
 
     app = FastAPI(
         lifespan=lifespan,
-        title="红柳云",
-        version="1.4",
+        title="石榴云",
+        version="1.5",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -91,7 +97,7 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
             if (
                 not size.isdecimal()
                 or len(size) > 9
-                or int(size) > (media.MAX_VIDEO if upload else 1024 * 1024)
+                or int(size) > (media.MAX_IMAGE if upload else 1024 * 1024)
             ):
                 return JSONResponse({"detail": "请求过大"}, 413)
             if request.method in ("POST", "PATCH", "PUT") and (
@@ -103,16 +109,28 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
         res.headers["X-Content-Type-Options"] = "nosniff"
         res.headers["Referrer-Policy"] = "no-referrer"
         res.headers["Content-Security-Policy"] = (
-            "default-src 'self'; connect-src 'self' https://api.open-meteo.com; "
-            "object-src 'none'; base-uri 'none'; "
+            "default-src 'self'; connect-src 'self' https://api.open-meteo.com wss: ws:; "
+            "worker-src 'self'; object-src 'none'; base-uri 'none'; "
             "form-action 'self'; frame-ancestors 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
         )
-        res.headers["Cache-Control"] = (
-            "private, no-store" if request.url.path.startswith("/api/") else "no-cache"
-        )
+        p = request.url.path
+        static_ext = (".webp", ".png", ".jpg", ".jpeg", ".svg", ".ico", ".woff2", ".mjs")
+        if p.startswith("/api/"):
+            res.headers["Cache-Control"] = "private, no-store"
+        elif p == "/sw.js":
+            res.headers["Cache-Control"] = "no-cache"
+        elif (p.startswith("/static/") or p.startswith("/plugins/")) and (
+            "v" in request.query_params or p.endswith(static_ext)
+        ):
+            res.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            res.headers["Cache-Control"] = "no-cache"
         return res
 
     app.include_router(accounts.router)
+    app.include_router(admin_chat.router)
+    app.include_router(anti_addiction.router)
+    app.include_router(calendar_api.router)
     app.include_router(publishing.router)
     app.include_router(scheduled.router)
     app.include_router(spreadsheets.router)
@@ -124,6 +142,10 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
     @app.get("/api/config")
     def config():
         return {"demo": demo}
+
+    @app.get("/sw.js")
+    def service_worker():
+        return FileResponse(WEB / "sw.js", media_type="application/javascript")
 
     @app.get("/")
     def index():
@@ -184,7 +206,7 @@ if __name__ == "__main__":
                 listener.bind((args.host, 0))
             args.port = listener.getsockname()[1]
             url = f"http://127.0.0.1:{args.port}/"
-            print("红柳云本机服务", url, "请勿录入真实学生资料。按 Ctrl+C 停止。")
+            print("石榴云本机服务", url, "请勿录入真实学生资料。按 Ctrl+C 停止。")
 
             class LocalServer(uvicorn.Server):
                 async def startup(self, sockets=None):

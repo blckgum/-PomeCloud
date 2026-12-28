@@ -1,5 +1,6 @@
 """Publish persistent queued articles through the ordinary delivery transaction."""
 
+import json
 import logging
 from contextlib import closing
 from datetime import datetime, timezone
@@ -8,11 +9,11 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field, ValidationError
 
-from accounts import DB, ID, PUBLIC, Publisher, Staff, serialize_user
+from accounts import DB, ID, PUBLIC, Publisher, Staff, User, serialize_user
 from db import audit, check, connect, now, write
 from live import deliver
 from media import cleanup
-from publishing import Article, publish, validate_audience
+from publishing import Article, can_publish_kind, publish, validate_audience
 
 router = APIRouter(prefix="/api/scheduled-posts")
 
@@ -22,7 +23,8 @@ class ScheduledArticle(Article):
 
 
 @router.post("", status_code=201)
-def schedule(payload: ScheduledArticle, db: DB, me: Publisher):
+def schedule(payload: ScheduledArticle, db: DB, me: User):
+    check(can_publish_kind(me, payload.kind), "当前账号无发布此类内容的权限")
     with write(db):
         check(payload.publish_at > now(), "发布时间需晚于当前时间", 422)
         check(
@@ -58,7 +60,13 @@ def schedule(payload: ScheduledArticle, db: DB, me: Publisher):
 
 
 @router.get("")
-def scheduled_posts(db: DB, me: Staff):
+def scheduled_posts(db: DB, me: User):
+    check(
+        me["role"] in ("teacher", "admin")
+        or me["perms"].get("publish")
+        or me["perms"].get("notify_individual"),
+        "无权查看定时发布",
+    )
     return [
         dict(row)
         for row in db.execute(
@@ -87,8 +95,73 @@ def discard_attachments(db, ident):
     return removed
 
 
+@router.get("/{ident}")
+def get_scheduled_post(ident: ID, db: DB, me: User):
+    check(
+        me["role"] in ("teacher", "admin") or me["perms"].get("publish"),
+        "无权查看定时发布",
+    )
+    row = db.execute(
+        """SELECT id,due,title,kind,post,error,payload
+        FROM scheduled_posts WHERE id=? AND author=?""",
+        (ident, me["id"]),
+    ).fetchone()
+    check(row, "定时发布记录不存在", 404)
+    data = dict(row)
+    try:
+        data["payload"] = json.loads(data["payload"]) if data["payload"] else {}
+    except Exception:
+        data["payload"] = {}
+    return data
+
+
+@router.patch("/{ident}")
+def edit_scheduled_post(ident: ID, payload: ScheduledArticle, db: DB, me: User):
+    check(can_publish_kind(me, payload.kind), "当前账号无发布此类内容的权限")
+    with write(db):
+        task = db.execute(
+            "SELECT id,post,error FROM scheduled_posts WHERE id=? AND author=?",
+            (ident, me["id"]),
+        ).fetchone()
+        check(task, "定时发布记录不存在", 404)
+        check(task["post"] is None and task["error"] is None, "仅待发布任务可编辑", 409)
+        check(payload.publish_at > now(), "发布时间需晚于当前时间", 422)
+        check(
+            payload.deadline is None or payload.deadline > payload.publish_at,
+            "截止时间需晚于定时发布时间",
+            422,
+        )
+        validate_audience(db, me, payload)
+        db.execute("DELETE FROM scheduled_media WHERE schedule=?", (ident,))
+        for item in payload.media:
+            linked = db.execute(
+                """INSERT OR IGNORE INTO scheduled_media(media,schedule)
+                SELECT id,? FROM media WHERE id=? AND owner=? AND post IS NULL""",
+                (ident, item, me["id"]),
+            )
+            check(linked.rowcount, "附件无效或已使用", 422)
+        db.execute(
+            "UPDATE scheduled_posts SET due=?,title=?,kind=?,payload=? WHERE id=?",
+            (
+                payload.publish_at,
+                payload.title.strip(),
+                payload.kind,
+                payload.model_dump_json(exclude={"publish_at"}),
+                ident,
+            ),
+        )
+        audit(db, me["id"], "edit_scheduled_post", ident)
+    return {"id": ident, "publish_at": payload.publish_at}
+
+
 @router.delete("/{ident}")
-def cancel(ident: ID, request: Request, db: DB, me: Staff):
+def cancel(ident: ID, request: Request, db: DB, me: User):
+    check(
+        me["role"] in ("teacher", "admin")
+        or me["perms"].get("publish")
+        or me["perms"].get("notify_individual"),
+        "无权取消定时发布",
+    )
     with write(db):
         task = db.execute(
             "SELECT 1 FROM scheduled_posts WHERE id=? AND author=? AND post IS NULL",

@@ -19,6 +19,8 @@ class School(unittest.TestCase):
         cls.root = Path(cls.files.name)
         cls.app = create_app(cls.root, True, False)
         cls.db = connect(cls.root)
+        # Keep legacy school tests independent of weekday anti-addiction windows.
+        cls.db.execute("UPDATE anti_addiction_config SET enabled=0 WHERE id=1")
         cls.teacher = cls.login("teacher")
         cls.other = cls.login("teacher2")
         cls.student = cls.login("student")
@@ -122,14 +124,14 @@ class School(unittest.TestCase):
         self.assertFalse((self.root / "media" / ident).exists())
 
     def test_profiles_and_recovery(self):
-        row = "user020,陈同学,新疆籍学生,高一,2班,否,班长|副主席,陈"
+        row = "user020,陈同学,新疆籍学生,高一,2班,否,部长|副主席,陈"
         data = {"csv": HEADER + row}
         result = self.teacher.post("/api/accounts/import", json=data)
         pwd = result.json()[0]["password"]
         client = self.login("user020", pwd)
         self.assertEqual(client.get("/api/me").json()["must_change"], 1)
         self.assertEqual(
-            client.post("/api/me/duty", json={"duty": "班长"}).status_code, 403
+            client.post("/api/me/duty", json={"duty": "部长"}).status_code, 403
         )
         client.post(
             "/api/password", json={"old": pwd, "new": "changed-password"}
@@ -147,7 +149,7 @@ class School(unittest.TestCase):
             "/api/accounts/profiles",
             json={
                 "csv": HEADER
-                + row.replace("陈同学", "陈同学甲").replace("班长|副主席", "副部长")
+                + row.replace("陈同学", "陈同学甲").replace("部长|副主席", "副部长")
             },
         ).raise_for_status()
         me = client.get("/api/me").json()
@@ -219,7 +221,7 @@ class School(unittest.TestCase):
 
         source = self.root / "input.csv"
         out = self.root / "credentials.csv"
-        row = "user022,示例甲,新疆籍学生,高一,1班,否,班长,甲"
+        row = "user022,示例甲,新疆籍学生,高一,1班,否,副主席,甲"
         source.write_text(HEADER + row, encoding="utf-8")
         with TestClient(self.app) as client:
             self.assertEqual(process(client, "teacher", "DemoOnly2026", source, out), 1)
@@ -233,5 +235,10 @@ class School(unittest.TestCase):
             )
             self.assertEqual(process(client, "teacher", "DemoOnly2026", source), 1)
             self.assertEqual(client.get("/api/me").status_code, 401)
+        # Re-establish shared teacher session after process() logged in & out.
+        type(self).teacher = self.login("teacher")
         user = self.teacher.get("/api/accounts?q=user022").json()["items"][0]
-        self.assertEqual((user["name"], user["titles"]), ("示例乙", ["班长"]))
+        self.assertEqual(
+            (user["name"], user["titles"], user["department"]),
+            ("示例乙", ["副主席"], "新疆籍学生自管会"),
+        )

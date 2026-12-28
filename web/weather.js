@@ -1,8 +1,8 @@
 (function (global) {
   'use strict';
 
-  const CACHE_KEY = 'hly_weather_v2';
-  const CACHE_TTL = 30 * 60 * 1000; // 30 分钟
+  const CACHE_KEY = 'hly_weather_v3';
+  const CACHE_TTL = 60 * 60 * 1000; // 1 小时
   // 主路径：同源代理，由后端 weather.py 访问 Open-Meteo 并缓存，避免 CSP 拦截、
   // 避免平板所在内网暴露第三方请求，也减少弱网下的等待。
   const API_URL = '/api/weather';
@@ -44,6 +44,7 @@
         temperature_2m_min: [4, 5, 6, 5, 3, 4, 5],
         precipitation_probability_max: [10, 5, 20, 75, 15, 0, 10],
       },
+      air_quality: { aqi: 38, pm2_5: 11.2 },
     };
   }
 
@@ -137,6 +138,7 @@
       const parsed = JSON.parse(raw);
       if (!parsed || !parsed.updatedAt) return null;
       if (Date.now() - parsed.updatedAt > CACHE_TTL) return null;
+      if (!parsed.isFallback && !parsed.air_quality) return null;
       return parsed;
     } catch {
       return null;
@@ -268,6 +270,7 @@
       location: place,
       current: json.current,
       daily: json.daily,
+      air_quality: json.air_quality || null,
     };
     setCached(data);
     return data;
@@ -351,7 +354,7 @@
       travelTitle = '大雾注意能见度';
       travelItems.push('早晨能见度偏低，过马路留意来往车辆');
     } else if (rain < 65) {
-      travelItems.push('早操/晨跑（07:40）前先热身活动关节');
+      travelItems.push('户外课间与校园通行条件良好');
     }
 
     // 今日 8 个时段温度曲线（基于当前温、当日最低/最高温与当前时刻平滑插值）
@@ -389,8 +392,16 @@
       };
     });
 
-    const runOk = rain >= 60 ? '不宜户外' : wind >= 30 ? '偏大注意' : temp <= 2 ? '寒冷注意' : '适合晨跑';
-    const runNote = rain >= 60 ? '建议改为室内拉伸' : wind >= 30 ? '注意逆风保暖' : temp <= 2 ? '做好充分热身' : '07:40 晨跑条件良好';
+    const aqObj = data.air_quality || null;
+    const aqiVal = aqObj && aqObj.aqi != null && Number.isFinite(Number(aqObj.aqi)) ? Math.round(Number(aqObj.aqi)) : null;
+    const pm25Val = aqObj && aqObj.pm2_5 != null && Number.isFinite(Number(aqObj.pm2_5)) ? Number(aqObj.pm2_5).toFixed(1) : null;
+    const aqiLevel = (v) => {
+      if (v <= 50) return '优';
+      if (v <= 100) return '良';
+      if (v <= 150) return '轻度污染';
+      if (v <= 200) return '中度污染';
+      return '重度污染';
+    };
     const humNote = humidity >= 75 ? '偏潮湿' : humidity <= 35 ? '偏干燥' : '舒适';
     const humDesc = humidity >= 75 ? '空气潮润，注意通风' : humidity <= 35 ? '多喝温水注意补水' : '体感相对干爽';
     const rainLabel = rain >= 65 ? '必带雨伞' : rain >= 30 ? '建议备伞' : '无需带伞';
@@ -399,7 +410,7 @@
       { label: '体感温度', value: `${feelsLike}°C`, note: feelsLike < temp ? '风寒效应偏凉' : feelsLike > temp ? '偏闷热注意通风' : '与实测基本一致' },
       { label: '昼夜温差', value: `${diff}°C`, note: diff >= 10 ? '温差较大，早晚添衣' : '温差温和，穿着舒适' },
       { label: '带伞指数', value: rainLabel, note: `降水概率 ${rain}%` },
-      { label: '晨跑指数', value: runOk, note: runNote },
+      { label: '空气质量', value: aqiVal !== null ? `${aqiVal} · ${aqiLevel(aqiVal)}` : '暂无数据', note: pm25Val !== null ? `PM2.5 ${pm25Val} μg/m³` : '监测数据同步中' },
       { label: '空气湿度', value: `${humidity}% · ${humNote}`, note: humDesc },
       { label: '风力等级', value: `${wl.level} · ${wl.label}`, note: `风速 ${wind} km/h` },
     ];
@@ -414,6 +425,7 @@
       wind,
       windLevel: wl,
       rain,
+      aqiText: aqiVal !== null ? `${aqiVal} ${aqiLevel(aqiVal)}` : '暂无',
       code,
       label: weatherCodeLabel(code),
       kind: weatherIconKind(code),

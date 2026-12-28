@@ -15,14 +15,19 @@ import time
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request as FastAPIRequest
+
+from accounts import DB, PUBLIC, digest, serialize_user
+from anti_addiction import enforce_student_access
+from db import now as db_now
 
 router = APIRouter(prefix="/api")
 
 UPSTREAM = "https://api.open-meteo.com/v1/forecast"
+AQ_UPSTREAM = "https://air-quality-api.open-meteo.com/v1/air-quality"
 DEFAULT_LAT = "30.74"  # 上海金山
 DEFAULT_LON = "121.34"
-DEFAULT_TTL = 1800.0
+DEFAULT_TTL = 3600.0
 DEFAULT_RETRY = 60.0
 DEFAULT_TIMEOUT = 4.0
 MAX_CACHE = 32
@@ -69,17 +74,52 @@ def _upstream_url(lat=None, lon=None):
     return UPSTREAM + "?" + urlencode(query)
 
 
+def _aq_url(lat=None, lon=None):
+    latitude = (
+        f"{float(lat):.4f}"
+        if lat is not None
+        else os.getenv("HLY_WEATHER_LAT", DEFAULT_LAT).strip() or DEFAULT_LAT
+    )
+    longitude = (
+        f"{float(lon):.4f}"
+        if lon is not None
+        else os.getenv("HLY_WEATHER_LON", DEFAULT_LON).strip() or DEFAULT_LON
+    )
+    query = {
+        "latitude": latitude,
+        "longitude": longitude,
+        "current": "us_aqi,pm2_5",
+        "timezone": "Asia/Shanghai",
+    }
+    return AQ_UPSTREAM + "?" + urlencode(query)
+
+
 def fetch(lat=None, lon=None):
     """Fetch the upstream forecast once and keep only the fields the UI uses."""
     timeout = _env_float("HLY_WEATHER_TIMEOUT", DEFAULT_TIMEOUT)
     request = Request(
-        _upstream_url(lat, lon), headers={"User-Agent": "Hongliuyun/1.4"}
+        _upstream_url(lat, lon), headers={"User-Agent": "Shiliuyun/1.7"}
     )
     with urlopen(request, timeout=timeout) as response:
         data = json.load(response)
     if not isinstance(data, dict) or not data.get("current") or not data.get("daily"):
         raise ValueError("invalid weather payload")
-    return {"current": data["current"], "daily": data["daily"]}
+    aq = None
+    try:
+        aq_req = Request(
+            _aq_url(lat, lon), headers={"User-Agent": "Shiliuyun/1.7"}
+        )
+        with urlopen(aq_req, timeout=timeout) as aq_resp:
+            aq_data = json.load(aq_resp)
+        cur_aq = aq_data.get("current") if isinstance(aq_data, dict) else None
+        if isinstance(cur_aq, dict) and cur_aq.get("us_aqi") is not None:
+            aq = {
+                "aqi": cur_aq.get("us_aqi"),
+                "pm2_5": cur_aq.get("pm2_5"),
+            }
+    except Exception:
+        aq = None
+    return {"current": data["current"], "daily": data["daily"], "air_quality": aq}
 
 
 def _state(key):
@@ -141,9 +181,20 @@ def get_weather(lat=None, lon=None):
 
 @router.get("/weather")
 def weather(
+    request: FastAPIRequest,
+    db: DB,
     lat: float | None = Query(default=None, ge=-90, le=90),
     lon: float | None = Query(default=None, ge=-180, le=180),
 ):
     if (lat is None) != (lon is None):
         raise HTTPException(status_code=422, detail="纬度和经度需同时提供")
+    token = request.cookies.get("hly", "")
+    if token:
+        row = db.execute(
+            f"""SELECT {PUBLIC} FROM users WHERE active=1 AND id=(
+                SELECT uid FROM sessions WHERE digest=? AND expires>? AND revoked_reason='')""",
+            (digest(token), db_now()),
+        ).fetchone()
+        if row and row["role"] == "student":
+            enforce_student_access(db, serialize_user(row))
     return get_weather(lat, lon)

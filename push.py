@@ -16,7 +16,7 @@ from db import check, connect, now, write
 from storage import configured, service_url
 
 router = APIRouter(prefix="/api")
-REMINDER = "红柳云有新消息，请登录查看。"
+REMINDER = "石榴云有新消息，请登录查看。"
 
 
 class OptIn(Input):

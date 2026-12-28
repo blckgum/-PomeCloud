@@ -43,7 +43,7 @@ def owner(root, token):
     with closing(connect(root)) as db:
         row = db.execute(
             """SELECT u.id FROM sessions s JOIN users u ON s.uid=u.id
-            WHERE s.digest=? AND s.expires>? AND u.active=1 AND u.must_change=0""",
+            WHERE s.digest=? AND s.expires>? AND s.revoked_reason='' AND u.active=1 AND u.must_change=0""",
             (token, now()),
         ).fetchone()
     return row[0] if row else None

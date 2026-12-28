@@ -3,17 +3,20 @@
   var themeKey = "hly_theme";
   var bgKey = "hly_mountains";
   var moodKey = "hly_mood";
+  var glassKey = "hly_glass";
   var validThemes = {
     burgundy: 1,
     tianshan: 1,
     pine: 1,
     amber: 1,
     ink: 1,
+    modu: 1,
   };
   var mode = "light";
   var theme = "burgundy";
   var mountains = "on";
   var mood = "on";
+  var glass = "off";
   try {
     var savedMode = localStorage.getItem(modeKey);
     if (savedMode === "dark") mode = "dark";
@@ -23,12 +26,15 @@
     if (savedBg === "off") mountains = "off";
     var savedMood = localStorage.getItem(moodKey);
     if (savedMood === "off") mood = "off";
+    var savedGlass = localStorage.getItem(glassKey);
+    if (savedGlass === "on") glass = "on";
   } catch (e) {}
   var root = document.documentElement;
   root.setAttribute("data-mode", mode);
   root.setAttribute("data-theme", theme);
   root.setAttribute("data-mountains", mountains);
   root.setAttribute("data-mood", mood);
+  root.setAttribute("data-glass", glass);
   var cs = document.querySelector('meta[name="color-scheme"]');
   if (cs) cs.setAttribute("content", mode === "dark" ? "dark only" : "light only");
   var tc = document.querySelector('meta[name="theme-color"]');

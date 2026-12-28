@@ -11,52 +11,13 @@ from starlette.concurrency import run_in_threadpool
 
 from accounts import DB, Publisher, User
 from db import check, now, write
-from video import MAX_VIDEO, prepare_video
 
 router = APIRouter(prefix="/api")
-DOCUMENTS = {"application/pdf", "text/plain", "text/csv"}
+DOCUMENTS = {"application/pdf"}
 MAX_IMAGE = 10 * 1024 * 1024
 
 
-def mp4_container(data):
-    # Basic ISO BMFF framing check, not a codec or malware scan.
-    if (
-        len(data) < 12
-        or data[4:8] != b"ftyp"
-        or data[8:12]
-        not in (
-            b"isom",
-            b"iso2",
-            b"mp41",
-            b"mp42",
-            b"avc1",
-            b"M4V ",
-        )
-    ):
-        return False
-    pos, boxes = 0, set()
-    while pos + 8 <= len(data):
-        n = int.from_bytes(data[pos : pos + 4], "big")
-        tag = data[pos + 4 : pos + 8]
-        header = 8
-        if n == 1:
-            if pos + 16 > len(data):
-                return False
-            n = int.from_bytes(data[pos + 8 : pos + 16], "big")
-            header = 16
-        elif n == 0:
-            n = len(data) - pos
-        if n < header or pos + n > len(data):
-            return False
-        boxes.add(bytes(tag))
-        pos += n
-    return pos == len(data) and {b"ftyp", b"mdat", b"moov"} <= boxes
-
-
-def sanitize(data, mime, root):
-    if mime == "video/mp4":
-        check(mp4_container(data), "请上传标准 MP4 文件", 422)
-        return prepare_video(data, root)
+def sanitize(data, mime):
     try:
         with (
             warnings.catch_warnings(),
@@ -84,12 +45,11 @@ def sanitize(data, mime, root):
 async def upload(request: Request, me: Publisher, db: DB):
     mime = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
     check(
-        mime in DOCUMENTS
-        or mime in ("image/jpeg", "image/png", "image/webp", "video/mp4"),
-        "不支持的格式",
+        mime in DOCUMENTS or mime in ("image/jpeg", "image/png", "image/webp"),
+        "不支持的格式，仅支持 JPG、PNG、WebP 图片和 PDF 文件",
         415,
     )
-    limit = MAX_VIDEO if mime == "video/mp4" else MAX_IMAGE
+    limit = MAX_IMAGE
     check(int(request.headers["content-length"]) <= limit, "文件过大", 413)
     data = bytearray()
     async for chunk in request.stream():
@@ -108,22 +68,15 @@ def check_quota(db, uid):
 def store_upload(state, me, db, data, mime):
     check_quota(db, me["id"])
     if mime in DOCUMENTS:
-        if mime == "application/pdf":
-            check(
-                data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF"),
-                "PDF 格式有误",
-                422,
-            )
-        else:
-            try:
-                text = data.decode("utf-8-sig")
-            except UnicodeDecodeError:
-                check(False, "文本请使用 UTF-8 编码", 422)
-            check(text.strip() and "\0" not in text, "无效文本", 422)
+        check(
+            data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF"),
+            "PDF 格式有误",
+            422,
+        )
         content, poster, kind = bytes(data), None, mime
     else:
-        content, poster = sanitize(data, mime, state.root)
-        kind = "video/mp4" if poster else "image/jpeg"
+        content, poster = sanitize(data, mime)
+        kind = "image/jpeg"
     ident = secrets.token_hex(16)
     storage = state.storage
     try:
