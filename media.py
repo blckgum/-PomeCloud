@@ -26,10 +26,11 @@ def sanitize(data, mime):
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             check(image.width * image.height <= 20000000, "图片像素过大", 413)
             clean = ImageOps.exif_transpose(image)
-            clean.thumbnail((2200, 2200))
-            clean = clean.convert("RGB")
+            clean.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+            has_alpha = clean.mode in ("RGBA", "LA") or "transparency" in clean.info
+            clean = clean.convert("RGBA" if has_alpha else "RGB")
             out = io.BytesIO()
-            clean.save(out, "JPEG", quality=88)
+            clean.save(out, "WEBP", quality=80, method=4)
             return out.getvalue(), None
     except (
         UnidentifiedImageError,
@@ -76,7 +77,7 @@ def store_upload(state, me, db, data, mime):
         content, poster, kind = bytes(data), None, mime
     else:
         content, poster = sanitize(data, mime)
-        kind = "image/jpeg"
+        kind = "image/webp"
     ident = secrets.token_hex(16)
     storage = state.storage
     try:

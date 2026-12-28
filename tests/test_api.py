@@ -140,13 +140,24 @@ class Api(unittest.TestCase):
         url = "/api/media/" + ident
         self.assertEqual(self.s.get(url).status_code, 404)
         self.publish({"mode": "students", "ids": [4]}, media=[ident])
-        self.assertEqual(self.s.get(url).headers["content-type"], "image/jpeg")
+        self.assertEqual(self.s.get(url).headers["content-type"], "image/webp")
         self.assertEqual(
             self.s.get(url, headers={"Range": "bytes=0-10"}).status_code, 206
         )
         self.assertEqual(self.other.get(url).status_code, 404)
         self.assertEqual(self.t.delete(url).status_code, 404)
         self.assertEqual(upload(b"<svg/>", "image/svg+xml").status_code, 415)
+
+        big = io.BytesIO()
+        Image.new("RGB", (2400, 1800), (120, 80, 200)).save(big, "PNG")
+        big_id = upload(big.getvalue()).json()["id"]
+        big_url = "/api/media/" + big_id
+        self.publish({"mode": "students", "ids": [4]}, media=[big_id])
+        big_res = self.s.get(big_url)
+        self.assertEqual(big_res.headers["content-type"], "image/webp")
+        self.assertTrue(big_res.content.startswith(b"RIFF"))
+        with Image.open(io.BytesIO(big_res.content)) as decoded:
+            self.assertEqual(decoded.size, (1600, 1200))
 
     def test_forms(self):
         questions = [
