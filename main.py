@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import hashlib
 import mimetypes
 import socket
 import admin_store
@@ -11,7 +12,7 @@ mimetypes.add_type("image/webp", ".webp")
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import accounts
@@ -30,7 +31,17 @@ from storage import Storage
 
 BASE = Path(__file__).resolve().parent
 WEB = BASE / "web"
-APP_VERSION = "1.7.5"
+APP_VERSION = "1.7.6"
+
+
+def _is_etag_api(path: str) -> bool:
+    return (
+        path == "/api/home"
+        or path.startswith("/api/posts")
+        or path.startswith("/api/messages")
+        or path.startswith("/api/calendar")
+        or path in ("/api/teachers", "/api/groups")
+    )
 
 
 def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
@@ -107,6 +118,40 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
             ):
                 return JSONResponse({"detail": "缺少文件长度"}, 411)
         res = await call_next(request)
+        p = request.url.path
+        etag_applied = False
+        if (
+            request.method == "GET"
+            and res.status_code == 200
+            and _is_etag_api(p)
+            and "application/json" in (res.headers.get("content-type") or "").lower()
+        ):
+            raw_body = getattr(res, "body", None)
+            if raw_body is not None:
+                body = bytes(raw_body)
+            else:
+                chunks = []
+                async for chunk in res.body_iterator:
+                    chunks.append(chunk if isinstance(chunk, bytes) else chunk.encode("utf-8"))
+                body = b"".join(chunks)
+            etag = f'W/"{hashlib.blake2b(body, digest_size=12).hexdigest()}"'
+            kept = [
+                (k, v)
+                for k, v in res.headers.raw
+                if k.lower() not in (b"content-length", b"etag", b"cache-control", b"vary")
+            ]
+            if request.headers.get("if-none-match") == etag:
+                res = Response(status_code=304)
+            else:
+                res = Response(content=body, status_code=200, media_type="application/json")
+            res.raw_headers = kept + [
+                (b"etag", etag.encode("ascii")),
+                (b"cache-control", b"private, no-cache"),
+                (b"vary", b"Cookie"),
+            ]
+            if res.status_code == 200:
+                res.raw_headers.append((b"content-length", str(len(body)).encode("ascii")))
+            etag_applied = True
         res.headers["X-Content-Type-Options"] = "nosniff"
         res.headers["Referrer-Policy"] = "no-referrer"
         oss_origin = getattr(storage, "public_origin", "")
@@ -116,10 +161,10 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
             f"worker-src 'self'; object-src 'none'; base-uri 'none'; "
             f"form-action 'self'; frame-ancestors 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:{oss_src}"
         )
-        p = request.url.path
         static_ext = (".webp", ".png", ".jpg", ".jpeg", ".svg", ".ico", ".woff2", ".mjs")
         if p.startswith("/api/"):
-            res.headers["Cache-Control"] = "private, no-store"
+            if not etag_applied:
+                res.headers["Cache-Control"] = "private, no-store"
         elif p == "/sw.js":
             res.headers["Cache-Control"] = "no-cache"
         elif (p.startswith("/static/") or p.startswith("/plugins/")) and (

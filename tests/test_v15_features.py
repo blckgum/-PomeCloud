@@ -1299,7 +1299,7 @@ class V15Features(unittest.TestCase):
         root_res = client.get("/")
         self.assertEqual(root_res.status_code, 200)
         self.assertEqual(root_res.headers.get("cache-control"), "no-cache")
-        self.assertIn("v=1.7.5", root_res.text)
+        self.assertIn("v=1.7.6", root_res.text)
 
         js_res = client.get("/static/app.js?v=1.6.6")
         self.assertEqual(js_res.status_code, 200)
@@ -1312,7 +1312,7 @@ class V15Features(unittest.TestCase):
         cfg_res = client.get("/api/config")
         self.assertEqual(cfg_res.status_code, 200)
         self.assertEqual(cfg_res.headers.get("cache-control"), "private, no-store")
-        self.assertEqual(cfg_res.json().get("version"), "1.7.5")
+        self.assertEqual(cfg_res.json().get("version"), "1.7.6")
 
     def test_calendar_personal_scope_time_and_teacher_forms(self):
         admin = self.login("admin")
@@ -1470,6 +1470,46 @@ class V15Features(unittest.TestCase):
         self.assertNotIn(f"media/{ident}", fake.objects)
         # Ensure normal client without auth is blocked
         self.assertEqual(client.get(f"/api/media/{ident}").status_code, 401)
+
+    def test_api_etag_304_conditional_cache(self):
+        admin = self.login("admin")
+        # Non-cacheable endpoints keep private, no-store and no ETag
+        me_res = admin.get("/api/me")
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.headers.get("cache-control"), "private, no-store")
+        self.assertIsNone(me_res.headers.get("etag"))
+
+        cfg_res = admin.get("/api/config")
+        self.assertEqual(cfg_res.status_code, 200)
+        self.assertEqual(cfg_res.headers.get("cache-control"), "private, no-store")
+        self.assertIsNone(cfg_res.headers.get("etag"))
+
+        # Cacheable endpoints emit ETag and answer 304 on match
+        r1 = admin.get("/api/posts?kind=news")
+        self.assertEqual(r1.status_code, 200)
+        etag1 = r1.headers.get("etag")
+        self.assertTrue(etag1 and etag1.startswith('W/"'))
+        self.assertEqual(r1.headers.get("cache-control"), "private, no-cache")
+
+        r2 = admin.get("/api/posts?kind=news", headers={"If-None-Match": etag1})
+        self.assertEqual(r2.status_code, 304)
+        self.assertEqual(r2.content, b"")
+
+        # Publishing a new post immediately changes ETag and returns 200
+        pub = admin.post(
+            "/api/posts",
+            json={
+                "kind": "news",
+                "title": "缓存失效校验资讯",
+                "body": "正文内容",
+                "audience": {"mode": "all"},
+            },
+        )
+        self.assertEqual(pub.status_code, 201, pub.text)
+        r3 = admin.get("/api/posts?kind=news", headers={"If-None-Match": etag1})
+        self.assertEqual(r3.status_code, 200)
+        self.assertNotEqual(r3.headers.get("etag"), etag1)
+        self.assertTrue(any(p["title"] == "缓存失效校验资讯" for p in r3.json()))
 
 
 if __name__ == "__main__":

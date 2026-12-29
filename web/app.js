@@ -1032,7 +1032,66 @@ function userStoragePrefix(type) {
   return me ? `hly_${type}_${me.id}` : `hly_${type}_anon`;
 }
 
+const API_CACHE_PREFIX = "hly_api_cache_v1_";
+const API_CACHE_MAX = 60;
+
+function isCacheableApiPath(path) {
+  return (
+    path === "home" ||
+    path.startsWith("posts") ||
+    path.startsWith("messages") ||
+    path.startsWith("calendar") ||
+    path === "teachers" ||
+    path === "groups"
+  );
+}
+
+function loadUserApiCache() {
+  if (!me || !me.id) return {};
+  try {
+    const raw = localStorage.getItem(API_CACHE_PREFIX + me.id);
+    const obj = raw ? JSON.parse(raw) : {};
+    return obj && typeof obj === "object" ? obj : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function readApiCache(path) {
+  const store = loadUserApiCache();
+  const entry = store[path];
+  return entry && typeof entry === "object" ? entry : null;
+}
+
+function writeApiCache(path, etag, data) {
+  if (!me || !me.id || !etag) return;
+  try {
+    const store = loadUserApiCache();
+    store[path] = { etag, at: Date.now(), data };
+    const keys = Object.keys(store);
+    if (keys.length > API_CACHE_MAX) {
+      keys
+        .sort((a, b) => (store[a]?.at || 0) - (store[b]?.at || 0))
+        .slice(0, keys.length - API_CACHE_MAX)
+        .forEach((k) => delete store[k]);
+    }
+    localStorage.setItem(API_CACHE_PREFIX + me.id, JSON.stringify(store));
+  } catch (e) {}
+}
+
+function clearApiCache() {
+  try {
+    const rm = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(API_CACHE_PREFIX)) rm.push(k);
+    }
+    rm.forEach((k) => localStorage.removeItem(k));
+  } catch (e) {}
+}
+
 function clearUserSessionData() {
+  clearApiCache();
   try {
     const uid = me ? me.id : null;
     const rm = [];
@@ -1243,9 +1302,18 @@ async function api(path, data, method, opts = {}) {
   if (isFile) {
     return uploadMediaWithProgress(data, opts.onProgress);
   }
+  const httpMethod = (
+    method || (data !== undefined && data !== null ? "POST" : "GET")
+  ).toUpperCase();
+  const cacheable =
+    httpMethod === "GET" && Boolean(me && me.id) && isCacheableApiPath(path);
+  const cached = cacheable ? readApiCache(path) : null;
   const headers = { "X-HLY": "1" };
   if (data !== undefined && data !== null) {
     headers["Content-Type"] = "application/json";
+  }
+  if (cached && cached.etag && !opts.skipCache) {
+    headers["If-None-Match"] = cached.etag;
   }
   const slowTimer = setTimeout(() => {
     slowNetCount++;
@@ -1254,7 +1322,7 @@ async function api(path, data, method, opts = {}) {
   let res;
   try {
     res = await fetch("/api/" + path, {
-      method: method || (data !== undefined && data !== null ? "POST" : "GET"),
+      method: httpMethod,
       headers,
       body:
         data !== undefined && data !== null ? JSON.stringify(data) : undefined,
@@ -1265,6 +1333,9 @@ async function api(path, data, method, opts = {}) {
       slowNetCount = Math.max(0, slowNetCount - 1);
     }
     updateNetBar();
+    if (cacheable && cached && cached.data !== undefined) {
+      return JSON.parse(JSON.stringify(cached.data));
+    }
     const err = Error(
       navigator.onLine === false
         ? "当前离线，请连接校园网后重试"
@@ -1277,6 +1348,15 @@ async function api(path, data, method, opts = {}) {
   if (slowNetCount > 0) slowNetCount = Math.max(0, slowNetCount - 1);
   updateNetBar();
 
+  if (res.status === 304) {
+    if (cached && cached.data !== undefined) {
+      return JSON.parse(JSON.stringify(cached.data));
+    }
+    if (!opts.skipCache) {
+      return api(path, data, method, { ...opts, skipCache: true });
+    }
+  }
+
   const json = await res.json().catch(() => ({ detail: "服务器暂时无法响应" }));
   if (!res.ok) {
     if (res.status === 401 && path !== "login" && path !== "me") {
@@ -1285,6 +1365,10 @@ async function api(path, data, method, opts = {}) {
     const err = Error(json.detail || "操作失败");
     err.status = res.status;
     throw err;
+  }
+  if (cacheable) {
+    const etag = res.headers.get("etag");
+    if (etag) writeApiCache(path, etag, json);
   }
   return json;
 }
@@ -3064,7 +3148,7 @@ function passwordView() {
 }
 
 /* ---------------- ③-b 设置与关于 ---------------- */
-let appVersion = "1.7.5";
+let appVersion = "1.7.6";
 function aboutView() {
   root.innerHTML = `
   <main class="hly-about">
