@@ -1,11 +1,13 @@
 import mimetypes
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+import accounts
 import anti_addiction
 import weather
 from accounts import normalize_perms
@@ -1510,6 +1512,57 @@ class V15Features(unittest.TestCase):
         self.assertEqual(r3.status_code, 200)
         self.assertNotEqual(r3.headers.get("etag"), etag1)
         self.assertTrue(any(p["title"] == "缓存失效校验资讯" for p in r3.json()))
+
+    def test_session_30d_ttl_and_sliding_renewal(self):
+        client = TestClient(self.app, headers={"x-hly": "1"})
+        self.addCleanup(client.close)
+        before = int(time.time())
+        login_res = client.post(
+            "/api/login", json={"username": "admin", "password": "DemoOnly2026"}
+        )
+        self.assertEqual(login_res.status_code, 200, login_res.text)
+        set_cookie = login_res.headers.get("set-cookie", "")
+        self.assertIn("Max-Age=2592000", set_cookie)
+        tok = client.cookies.get("hly")
+        self.assertTrue(tok)
+        tok_digest = accounts.digest(tok)
+        exp = self.db.execute(
+            "SELECT expires FROM sessions WHERE digest=?", (tok_digest,)
+        ).fetchone()[0]
+        self.assertGreaterEqual(exp, before + 2592000 - 10)
+        self.assertLessEqual(exp, before + 2592000 + 10)
+
+        # Within 24h: throttled, no Set-Cookie renewal
+        r_now = client.get("/api/me")
+        self.assertEqual(r_now.status_code, 200)
+        self.assertNotIn("hly=", r_now.headers.get("set-cookie", ""))
+
+        # Simulate 20 days elapsed (10 days remaining): auto-renews to 30 days
+        mid_ts = int(time.time())
+        self.db.execute(
+            "UPDATE sessions SET expires=? WHERE digest=?",
+            (mid_ts + 10 * 86400, tok_digest),
+        )
+        self.db.commit()
+        r_renew = client.get("/api/me")
+        self.assertEqual(r_renew.status_code, 200)
+        renew_cookie = r_renew.headers.get("set-cookie", "")
+        self.assertIn("hly=", renew_cookie)
+        self.assertIn("Max-Age=2592000", renew_cookie)
+        new_exp = self.db.execute(
+            "SELECT expires FROM sessions WHERE digest=?", (tok_digest,)
+        ).fetchone()[0]
+        self.assertGreaterEqual(new_exp, mid_ts + 2592000 - 10)
+
+        # Expired session rejected with 401 and no Set-Cookie
+        self.db.execute(
+            "UPDATE sessions SET expires=? WHERE digest=?",
+            (int(time.time()) - 10, tok_digest),
+        )
+        self.db.commit()
+        r_exp = client.get("/api/me")
+        self.assertEqual(r_exp.status_code, 401)
+        self.assertNotIn("hly=", r_exp.headers.get("set-cookie", ""))
 
 
 if __name__ == "__main__":

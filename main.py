@@ -173,6 +173,23 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
             res.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         else:
             res.headers["Cache-Control"] = "no-cache"
+        renew_tok = getattr(request.state, "_renew_session_token", None)
+        if (
+            renew_tok
+            and res.status_code < 400
+            and not any(
+                k.lower() == b"set-cookie" and v.startswith(b"hly=")
+                for k, v in res.headers.raw
+            )
+        ):
+            res.set_cookie(
+                "hly",
+                renew_tok,
+                max_age=accounts.SESSION_TTL,
+                httponly=True,
+                samesite="strict",
+                secure=request.app.state.secure,
+            )
         return res
 
     app.include_router(accounts.router)

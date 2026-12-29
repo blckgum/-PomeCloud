@@ -180,6 +180,10 @@ class Status(Input):
     active: bool
 
 
+SESSION_TTL = 30 * 86400
+SESSION_RENEW_INTERVAL = 86400
+
+
 def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -197,15 +201,26 @@ def who(request: Request, db: DB):
     )
     if srow and srow["revoked_reason"] == "kicked":
         check(False, "该账号已在其他设备登录，当前设备已下线", 401)
+    ts = now()
     row = (
         db.execute(
             f"SELECT {PUBLIC} FROM users WHERE active=1 AND id=?",
             (srow["uid"],),
         ).fetchone()
-        if srow and not srow["revoked_reason"] and srow["expires"] > now()
+        if srow and not srow["revoked_reason"] and srow["expires"] > ts
         else None
     )
     check(row, "请重新登录", 401)
+    if (
+        request.method in ("GET", "HEAD")
+        and srow["expires"] < ts + SESSION_TTL - SESSION_RENEW_INTERVAL
+    ):
+        with db:
+            db.execute(
+                "UPDATE sessions SET expires=? WHERE digest=? AND revoked_reason=''",
+                (ts + SESSION_TTL, tok_digest),
+            )
+        request.state._renew_session_token = token
     return serialize_user(row)
 
 
@@ -347,7 +362,7 @@ def login(payload: Login, request: Request, response: Response, db: DB):
         ).rowcount
         db.execute(
             "INSERT INTO sessions(digest,uid,expires,revoked_reason) VALUES(?,?,?,?)",
-            (digest(token), row["id"], ts + 28800, ""),
+            (digest(token), row["id"], ts + SESSION_TTL, ""),
         )
         audit(db, row["id"], "login", row["id"])
     live_hub = getattr(request.app.state, "live", None)
@@ -356,7 +371,7 @@ def login(payload: Login, request: Request, response: Response, db: DB):
     response.set_cookie(
         "hly",
         token,
-        max_age=28800,
+        max_age=SESSION_TTL,
         httponly=True,
         samesite="strict",
         secure=request.app.state.secure,
