@@ -109,10 +109,12 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
         res = await call_next(request)
         res.headers["X-Content-Type-Options"] = "nosniff"
         res.headers["Referrer-Policy"] = "no-referrer"
+        oss_origin = getattr(storage, "public_origin", "")
+        oss_src = f" {oss_origin}" if oss_origin else ""
         res.headers["Content-Security-Policy"] = (
-            "default-src 'self'; connect-src 'self' https://api.open-meteo.com wss: ws:; "
-            "worker-src 'self'; object-src 'none'; base-uri 'none'; "
-            "form-action 'self'; frame-ancestors 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+            f"default-src 'self'; connect-src 'self' https://api.open-meteo.com{oss_src} wss: ws:; "
+            f"worker-src 'self'; object-src 'none'; base-uri 'none'; "
+            f"form-action 'self'; frame-ancestors 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:{oss_src}"
         )
         p = request.url.path
         static_ext = (".webp", ".png", ".jpg", ".jpeg", ".svg", ".ico", ".woff2", ".mjs")

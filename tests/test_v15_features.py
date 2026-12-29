@@ -1411,6 +1411,66 @@ class V15Features(unittest.TestCase):
         results = admin.get(f"/api/posts/{fid}/results").json()
         self.assertTrue(any(x["answers"] == ["是"] for x in results))
 
+    def test_oss_storage_presign_and_redirect(self):
+        from storage import OssClient, Storage
+
+        class FakeOss(OssClient):
+            def __init__(self):
+                super().__init__(
+                    bucket="jszxdoc",
+                    endpoint="oss-cn-shanghai-internal.aliyuncs.com",
+                    access_key="LTAI_TEST_KEY",
+                    secret_key="TEST_SECRET",
+                    prefix="media/",
+                    sign_ttl=300,
+                )
+                self.objects = {}
+
+            def put(self, key, content, mime):
+                self.objects[self._obj_key(key)] = (bytes(content), mime)
+
+            def delete(self, key):
+                self.objects.pop(self._obj_key(key), None)
+
+        fake = FakeOss()
+        oss_storage = Storage(self.app.state.root, oss=fake)
+        self.assertEqual(oss_storage.default, "oss")
+        self.assertEqual(
+            oss_storage.public_origin, "https://jszxdoc.oss-cn-shanghai.aliyuncs.com"
+        )
+        oss_app = create_app(self.app.state.root, demo=False, secure=False, storage=oss_storage)
+        client = TestClient(oss_app, headers={"x-hly": "1"})
+        admin = TestClient(oss_app, headers={"x-hly": "1"})
+        res_login = admin.post(
+            "/api/login", json={"username": "admin", "password": "DemoOnly2026"}
+        )
+        self.assertEqual(res_login.status_code, 200, res_login.text)
+        pdf = b"%PDF-1.4\n%%EOF"
+        up = admin.post(
+            "/api/media",
+            content=pdf,
+            headers={"content-type": "application/pdf"},
+        )
+        self.assertEqual(up.status_code, 201, up.text)
+        ident = up.json()["id"]
+        self.assertIn(f"media/{ident}", fake.objects)
+
+        dl = admin.get(f"/api/media/{ident}", follow_redirects=False)
+        self.assertEqual(dl.status_code, 302)
+        loc = dl.headers.get("location", "")
+        self.assertTrue(
+            loc.startswith(f"https://jszxdoc.oss-cn-shanghai.aliyuncs.com/media/{ident}?OSSAccessKeyId=LTAI_TEST_KEY&Expires=")
+        )
+        self.assertIn("&Signature=", loc)
+        csp = dl.headers.get("content-security-policy", "")
+        self.assertIn("https://jszxdoc.oss-cn-shanghai.aliyuncs.com", csp)
+        self.assertEqual(dl.headers.get("cache-control"), "private, no-store")
+        # Clean up draft
+        self.assertEqual(admin.delete(f"/api/media/{ident}").status_code, 200)
+        self.assertNotIn(f"media/{ident}", fake.objects)
+        # Ensure normal client without auth is blocked
+        self.assertEqual(client.get(f"/api/media/{ident}").status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()
