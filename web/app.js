@@ -1315,7 +1315,9 @@ async function api(path, data, method, opts = {}) {
   if (cached && cached.etag && !opts.skipCache) {
     headers["If-None-Match"] = cached.etag;
   }
+  let slowMarked = false;
   const slowTimer = setTimeout(() => {
+    slowMarked = true;
     slowNetCount++;
     updateNetBar();
   }, 2200);
@@ -1329,7 +1331,7 @@ async function api(path, data, method, opts = {}) {
     });
   } catch (e) {
     clearTimeout(slowTimer);
-    if (slowNetCount > 0) {
+    if (slowMarked && slowNetCount > 0) {
       slowNetCount = Math.max(0, slowNetCount - 1);
     }
     updateNetBar();
@@ -1345,7 +1347,7 @@ async function api(path, data, method, opts = {}) {
     throw err;
   }
   clearTimeout(slowTimer);
-  if (slowNetCount > 0) slowNetCount = Math.max(0, slowNetCount - 1);
+  if (slowMarked && slowNetCount > 0) slowNetCount = Math.max(0, slowNetCount - 1);
   updateNetBar();
 
   if (res.status === 304) {
@@ -3148,7 +3150,7 @@ function passwordView() {
 }
 
 /* ---------------- ③-b 设置与关于 ---------------- */
-let appVersion = "1.7.6";
+let appVersion = "1.7.7";
 function aboutView() {
   root.innerHTML = `
   <main class="hly-about">

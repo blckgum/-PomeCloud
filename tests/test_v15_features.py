@@ -12,7 +12,7 @@ import anti_addiction
 import weather
 from accounts import normalize_perms
 from db import connect, init, now
-from main import create_app
+from main import APP_VERSION, create_app
 
 PASSWORD = "DemoOnly2026"
 BEIJING = timezone(timedelta(hours=8))
@@ -57,7 +57,7 @@ class V15Features(unittest.TestCase):
 
     def test_app_metadata_and_webp_mimetype(self):
         self.assertEqual(self.app.title, "石榴云")
-        self.assertEqual(self.app.version, "1.5")
+        self.assertEqual(self.app.version, APP_VERSION)
         self.assertEqual(mimetypes.guess_type("banner.webp")[0], "image/webp")
 
     def test_department_rename_migration_and_removed_monitor(self):
