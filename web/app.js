@@ -3726,7 +3726,19 @@ function renderFilteredResults(post) {
         : loadedResults.filter((r) => !r.read_at);
       bar.innerHTML = `<div class="filter-bar">
         <div class="filter-chips" role="tablist" aria-label="筛选收件状态">
-          ${chips.map(([k, t]) => btn("result-filter:" + k, `${t} <span class="chip-n">${countMap[k]}</span>`, "chip-btn" + (resultFilter === k ? " active" : ""))).join("")}
+          ${chips
+            .map(([k, t]) => {
+              const cntLabel =
+                k === "submitted" && hasQ && post.submitted > countMap.submitted
+                  ? `${countMap[k]}/${post.submitted}`
+                  : `${countMap[k]}`;
+              return btn(
+                "result-filter:" + k,
+                `${t} <span class="chip-n">${cntLabel}</span>`,
+                "chip-btn" + (resultFilter === k ? " active" : ""),
+              );
+            })
+            .join("")}
         </div>
         ${pendingTarget.length ? btn("copy-unsubmitted", `${icon("copy")}${hasQ ? `复制未交 (${pendingTarget.length})` : `复制未读 (${pendingTarget.length})`}`, "soft chip-copy") : `<span class="state done">当前已全部${hasQ ? "提交" : "已读"}</span>`}
       </div>`;
@@ -4072,7 +4084,7 @@ async function detail(id, back, rev) {
   }
   current = p;
   loadedResults = [];
-  resultFilter = "all";
+  resultFilter = p.questions.length > 0 && p.submitted > 0 ? "submitted" : "all";
 
   const filesHtml = renderMediaAttachments(p.media);
   const closed = p.deadline && p.deadline <= Date.now() / 1000;
@@ -4193,20 +4205,39 @@ async function detail(id, back, rev) {
   }
 
   let offset = 0;
+  let loadingMore = false;
   loadMore = async () => {
-    const rows = await api("posts/" + id + "/results?offset=" + offset);
-    if (rev !== revision) return;
-    loadedResults = loadedResults.concat(rows);
-    if ($("#summary-charts")) {
-      $("#summary-charts").innerHTML = renderSummaryCharts(p, loadedResults);
+    if (loadingMore) return;
+    loadingMore = true;
+    try {
+      const rows = await api("posts/" + id + "/results?offset=" + offset);
+      if (rev !== revision) return;
+      const seen = new Set(loadedResults.map((r) => r.username));
+      const fresh = rows.filter((r) => !seen.has(r.username));
+      loadedResults = loadedResults.concat(fresh);
+      if ($("#summary-charts")) {
+        $("#summary-charts").innerHTML = renderSummaryCharts(p, loadedResults);
+      }
+      renderFilteredResults(p);
+      offset += rows.length;
+      if ($("#more")) {
+        $("#more").innerHTML =
+          rows.length > 0 && offset < p.total
+            ? btn("more", `加载更多（已载 ${offset}/${p.total}）`, "soft")
+            : "";
+      }
+    } finally {
+      loadingMore = false;
     }
-    renderFilteredResults(p);
-    offset += rows.length;
-    $("#more").innerHTML =
-      rows.length > 0 && offset < p.total
-        ? btn("more", `加载更多（已载 ${offset}/${p.total}）`, "soft")
-        : "";
   };
+  if (
+    canViewSummary() &&
+    (p.author === me.id || canModerate()) &&
+    p.questions.length > 0 &&
+    p.submitted > 0
+  ) {
+    loadMore().catch(() => {});
+  }
 }
 
 /* ---------------- ⑥ 私人反馈 ---------------- */

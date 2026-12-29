@@ -1301,7 +1301,7 @@ class V15Features(unittest.TestCase):
         root_res = client.get("/")
         self.assertEqual(root_res.status_code, 200)
         self.assertEqual(root_res.headers.get("cache-control"), "no-cache")
-        self.assertIn("v=1.7.6", root_res.text)
+        self.assertIn("v=1.7.7", root_res.text)
 
         js_res = client.get("/static/app.js?v=1.6.6")
         self.assertEqual(js_res.status_code, 200)
@@ -1314,7 +1314,7 @@ class V15Features(unittest.TestCase):
         cfg_res = client.get("/api/config")
         self.assertEqual(cfg_res.status_code, 200)
         self.assertEqual(cfg_res.headers.get("cache-control"), "private, no-store")
-        self.assertEqual(cfg_res.json().get("version"), "1.7.6")
+        self.assertEqual(cfg_res.json().get("version"), "1.7.7")
 
     def test_calendar_personal_scope_time_and_teacher_forms(self):
         admin = self.login("admin")
@@ -1563,6 +1563,60 @@ class V15Features(unittest.TestCase):
         r_exp = client.get("/api/me")
         self.assertEqual(r_exp.status_code, 401)
         self.assertNotIn("hly=", r_exp.headers.get("set-cookie", ""))
+
+    def test_form_results_sort_submitted_first(self):
+        admin = self.login("admin")
+        # Create a high-uid student who will submit the form
+        created = admin.post(
+            "/api/accounts",
+            json={
+                "username": "highuid_stu",
+                "name": "高ID提交生",
+                "password": "Password1",
+                "role": "student",
+                "grade": "高三",
+                "room": "1班",
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        high_uid = created.json()["user"]["id"]
+        self.db.execute("UPDATE users SET must_change=0 WHERE id=?", (high_uid,))
+        self.db.commit()
+
+        pub = admin.post(
+            "/api/posts",
+            json={
+                "kind": "form",
+                "title": "排序校验问卷",
+                "body": "请填写",
+                "audience": {"mode": "all"},
+                "questions": [
+                    {
+                        "type": "short",
+                        "label": "你的建议",
+                        "required": True,
+                        "options": [],
+                    }
+                ],
+            },
+        )
+        self.assertEqual(pub.status_code, 201, pub.text)
+        pid = pub.json()["id"]
+
+        stu = self.login("highuid_stu", "Password1")
+        sub = stu.post(
+            f"/api/posts/{pid}/submit",
+            json={"answers": ["反馈很好"], "revision": 1},
+        )
+        self.assertEqual(sub.status_code, 200, sub.text)
+
+        res = admin.get(f"/api/posts/{pid}/results?offset=0")
+        self.assertEqual(res.status_code, 200, res.text)
+        rows = res.json()
+        self.assertGreaterEqual(len(rows), 2)
+        self.assertEqual(rows[0]["username"], "highuid_stu")
+        self.assertIsNotNone(rows[0]["sent_at"])
+        self.assertEqual(rows[0]["answers"], ["反馈很好"])
 
 
 if __name__ == "__main__":

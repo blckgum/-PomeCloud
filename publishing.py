@@ -632,7 +632,9 @@ def results(pid: ID, db: DB, me: User, offset: int = Query(0, ge=0, le=10**8)):
     )
     rows = db.execute(
         """SELECT u.name,u.username,u.grade,u.room,r.read_at,r.sent_at,r.answers
-                FROM recipients r JOIN users u ON r.uid=u.id WHERE r.post=? ORDER BY r.uid LIMIT 50 OFFSET ?""",
+                FROM recipients r JOIN users u ON r.uid=u.id WHERE r.post=?
+                ORDER BY (r.sent_at IS NOT NULL) DESC, r.sent_at DESC, (r.read_at IS NOT NULL) DESC, r.read_at DESC, r.uid ASC
+                LIMIT 50 OFFSET ?""",
         (pid, offset),
     )
     return [

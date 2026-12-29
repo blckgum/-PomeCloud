@@ -2168,6 +2168,8 @@ legend small {
   border: 1px solid var(--border-color);
   font-size: 14px;
   color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* 统计进度条 */
