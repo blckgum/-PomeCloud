@@ -5563,9 +5563,11 @@ html[data-mode="dark"] .cal-scope-tag.is-self {
 #cal-form input[type="time"],
 #cal-form select {
   width: 100%;
+  max-width: 100%;
   min-width: 0;
   height: 42px;
   min-height: 42px;
+  max-height: 42px;
   padding: 8px 11px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -5573,78 +5575,20 @@ html[data-mode="dark"] .cal-scope-tag.is-self {
   color: var(--text-primary);
   font-size: 14px;
   font-weight: 400;
+  font-family: inherit;
   line-height: 1.2;
   box-sizing: border-box;
+  overflow: hidden;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#cal-form input[type="time"]::-webkit-calendar-picker-indicator,
+#cal-form input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.78;
+  margin: 0;
 }
 .hw-lines {
   display: none;
-}
-
-/* 紧凑行内时/分选择控件（替换原生大弹窗 time picker） */
-.cal-time-inline {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-width: 0;
-  height: 42px;
-  padding: 0 4px;
-  gap: 2px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  box-sizing: border-box;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.cal-time-inline:focus-within {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-ring);
-}
-#cal-form .cal-time-inline select {
-  flex: 1 1 0;
-  width: 0;
-  min-width: 0;
-  height: 36px;
-  min-height: 0;
-  padding: 0 4px;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-primary);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-#cal-form .cal-time-inline select:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.cal-time-sep {
-  color: var(--text-muted);
-  font-weight: 700;
-  user-select: none;
-  padding: 0 1px;
-}
-.cal-time-clear {
-  flex: 0 0 24px;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 16px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.cal-time-clear[hidden] {
-  display: none;
-}
-.cal-time-clear:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
 }
 
 /* 日历年月快速跳转按钮与弹窗 */
@@ -5793,25 +5737,6 @@ html[data-mode="dark"] .cal-timemachine-bar {
   color: #fcd34d;
 }
 
-/* 设置 -> 独立功能开关窗口 */
-dialog.feature-switches-dialog {
-  width: min(480px, calc(100vw - 24px));
-  padding: 20px 22px;
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  color: var(--text-primary);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
-}
-.feature-switches-dialog::backdrop,
-.cal-ym-dialog::backdrop {
+dialog.cal-ym-dialog::backdrop {
   background: rgba(0, 0, 0, 0.45);
-}
-.feature-switches-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.feature-switches-list .setting-row {
-  padding: 12px 2px;
 }

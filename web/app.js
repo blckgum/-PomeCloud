@@ -289,53 +289,6 @@ function featureSwitchesSummaryText() {
   return `集中管理装饰、视觉与实验性功能（已开启 ${on}/${FEATURE_SWITCHES.length} 项）`;
 }
 
-function openFeatureSwitchesModal() {
-  let dlg = $("#feature-switches-dialog");
-  if (!dlg) {
-    dlg = document.createElement("dialog");
-    dlg.id = "feature-switches-dialog";
-    dlg.className = "hly-dialog feature-switches-dialog";
-    document.body.appendChild(dlg);
-  }
-  const rowsHtml = FEATURE_SWITCHES.map((s) => {
-    const on = Boolean(s.get());
-    return `<div class="setting-row">
-      <div>
-        <b>${esc(s.title)}</b>
-        <small class="muted" style="display:block;">${esc(s.desc)}</small>
-      </div>
-      <button type="button" class="toggle-switch${on ? " is-on" : ""}" role="switch" aria-checked="${on}" data-action="${s.action}">
-        <span class="switch-state-text">${on ? s.onText : s.offText}</span>
-        <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
-      </button>
-    </div>`;
-  }).join("");
-  dlg.innerHTML = `<div class="stack" style="gap:12px;">
-    <div class="flex" style="justify-content:space-between;align-items:center;">
-      <div class="stack" style="gap:2px;">
-        <h2 style="margin:0;font-size:18px;">功能开关</h2>
-        <small class="muted">设置仅保存在当前设备浏览器，切换后即时生效</small>
-      </div>
-      <button type="button" class="icon-close" data-dlg-close aria-label="关闭">${icon("close")}</button>
-    </div>
-    <div class="feature-switches-list">${rowsHtml}</div>
-    <div class="flex" style="justify-content:space-between;padding-top:6px;">
-      <button type="button" class="soft" data-action="reset-feature-switches">恢复默认</button>
-      <button type="button" class="primary" data-dlg-close>完成</button>
-    </div>
-  </div>`;
-  dlg.onclick = (e) => {
-    if (e.target === dlg || e.target.closest("[data-dlg-close]")) {
-      dlg.close();
-    }
-  };
-  if (typeof dlg.showModal === "function") {
-    if (!dlg.open) dlg.showModal();
-  } else {
-    dlg.setAttribute("open", "");
-  }
-}
-
 /* ---------------- 节气 / 昼夜氛围（UTC+8 纯本地计算，零性能开销） ---------------- */
 const SOLAR_TERMS = [
   ["小寒", 5.4055, "寒意渐深，早晚多添衣"],
@@ -2589,12 +2542,18 @@ async function loadCalendarMonth(y, m, force = false) {
 function rerenderCalendarSlot(preserveForm = false) {
   const slot = $("#calendar-page-root");
   if (!slot) return;
-  if (preserveForm && calShowForm) {
-    const f = $("#cal-form");
-    if (f) {
-      const fd = new FormData(f);
-      calFormDraft = Object.fromEntries(fd.entries());
+  const activeForm = $("#cal-form");
+  if (preserveForm && calShowForm && activeForm && activeForm.contains(document.activeElement)) {
+    // 保护正在输入/选择中的表单，避免后台刷新重建节点导致原生时间/日期弹窗卡死或残留大框
+    const grid = slot.querySelector(".cal-grid");
+    if (grid) {
+      grid.innerHTML = buildMonthCells(calViewYear, calViewMonth, calSelectedDate, calEventsCache, "cal-pick");
     }
+    return;
+  }
+  if (preserveForm && calShowForm && activeForm) {
+    const fd = new FormData(activeForm);
+    calFormDraft = Object.fromEntries(fd.entries());
   }
   slot.innerHTML = renderCalendarPageInner();
   bindCalForm();
@@ -2752,24 +2711,11 @@ function renderCalendarPageInner() {
   const formHtml = canAdd && calShowForm
     ? `<form id="cal-form" class="card stack" style="gap:10px;padding:14px;">
          <label>${canPub ? "待办/活动标题" : "个人待办内容"}<input name="title" maxlength="60" required placeholder="${canPub ? "例如：高二阶段考试 / 民族团结主题班会" : "例如：交数学作业 / 复习英语单词"}"></label>
-         <div class="grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+         <div class="grid-2" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;">
            <label>开始日期<input name="event_date" type="date" required value="${esc(calSelectedDate)}"></label>
-           <label>具体时间（选填）
-             <input type="hidden" name="event_time" id="cal-event-time" value="">
-             <div class="cal-time-inline" id="cal-time-inline">
-               <select id="cal-time-hour" aria-label="小时">
-                 <option value="">--</option>
-                 ${Array.from({ length: 24 }, (_, i) => { const s = String(i).padStart(2, "0"); return `<option value="${s}">${s}</option>`; }).join("")}
-               </select>
-               <span class="cal-time-sep" aria-hidden="true">:</span>
-               <select id="cal-time-min" aria-label="分钟" disabled>
-                 ${Array.from({ length: 60 }, (_, i) => { const s = String(i).padStart(2, "0"); return `<option value="${s}">${s}</option>`; }).join("")}
-               </select>
-               <button type="button" class="cal-time-clear" id="cal-time-clear" aria-label="清空时间" hidden>×</button>
-             </div>
-           </label>
+           <label>具体时间（选填）<input name="event_time" type="time"></label>
          </div>
-         <div class="grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+         <div class="grid-2" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;">
            <label>结束日期（选填）<input name="end_date" type="date"></label>
            <label>类型<select name="kind"><option value="activity">${canPub ? "活动" : "待办"}</option><option value="exam">考试</option><option value="holiday">放假</option><option value="meeting">会议</option></select></label>
          </div>
@@ -2889,47 +2835,6 @@ function bindCalForm() {
       if (el && typeof v === "string") el.value = v;
     }
     calFormDraft = null;
-  }
-  const timeHidden = form.querySelector("#cal-event-time");
-  const hourSel = form.querySelector("#cal-time-hour");
-  const minSel = form.querySelector("#cal-time-min");
-  const clearBtn = form.querySelector("#cal-time-clear");
-  const syncTimeFromHidden = (val) => {
-    if (!timeHidden || !hourSel || !minSel || !clearBtn) return;
-    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(val || "").trim());
-    if (m) {
-      hourSel.value = m[1];
-      minSel.disabled = false;
-      minSel.value = m[2];
-      timeHidden.value = `${m[1]}:${m[2]}`;
-      clearBtn.hidden = false;
-    } else {
-      hourSel.value = "";
-      minSel.value = "00";
-      minSel.disabled = true;
-      timeHidden.value = "";
-      clearBtn.hidden = true;
-    }
-  };
-  if (timeHidden && hourSel && minSel && clearBtn) {
-    hourSel.onchange = () => {
-      if (!hourSel.value) {
-        syncTimeFromHidden("");
-      } else {
-        minSel.disabled = false;
-        const mm = minSel.value || "00";
-        minSel.value = mm;
-        timeHidden.value = `${hourSel.value}:${mm}`;
-        clearBtn.hidden = false;
-      }
-    };
-    minSel.onchange = () => {
-      if (hourSel.value) {
-        timeHidden.value = `${hourSel.value}:${minSel.value || "00"}`;
-      }
-    };
-    clearBtn.onclick = () => syncTimeFromHidden("");
-    syncTimeFromHidden(timeHidden.value);
   }
   const modeSel = form.querySelector("#cal-scope-mode");
   if (modeSel) {
@@ -3435,7 +3340,7 @@ function passwordView() {
 }
 
 /* ---------------- ③-b 设置与关于 ---------------- */
-let appVersion = "1.7.8";
+let appVersion = "1.7.9";
 function aboutView() {
   root.innerHTML = `
   <main class="hly-about">
@@ -3495,7 +3400,7 @@ function settingsView() {
         <div id="theme-desc-box" class="theme-desc-box" aria-live="polite">${themeIntroHtml(currentTheme)}</div>
       </div>
 
-      <button type="button" class="setting-row" data-action="open-feature-switches">
+      <button type="button" class="setting-row" data-action="go:settings/features">
         <div>
           <b>功能开关</b>
           <small class="muted" id="feature-switches-summary" style="display:block;">${esc(featureSwitchesSummaryText())}</small>
@@ -3525,6 +3430,57 @@ function settingsView() {
     updateThemeButtons();
   } else {
     shell("settings", body, { title: "设置", back: "home" });
+    updateThemeButtons();
+  }
+}
+
+function featureSwitchesView() {
+  const rowsHtml = FEATURE_SWITCHES.map((s) => {
+    const on = Boolean(s.get());
+    return `<div class="setting-row">
+      <div>
+        <b>${esc(s.title)}</b>
+        <small class="muted" style="display:block;">${esc(s.desc)}</small>
+      </div>
+      <button type="button" class="toggle-switch${on ? " is-on" : ""}" role="switch" aria-checked="${on}" data-action="${s.action}">
+        <span class="switch-state-text">${on ? s.onText : s.offText}</span>
+        <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
+      </button>
+    </div>`;
+  }).join("");
+  const body = `
+  <div class="settings-single-wrap">
+    <section class="card stack">
+      <div class="settings-head">
+        ${icon("palette")}
+        <div>
+          <h2>功能开关</h2>
+          <small class="muted" id="feature-switches-summary">${esc(featureSwitchesSummaryText())}</small>
+        </div>
+      </div>
+      ${rowsHtml}
+      <div class="flex" style="justify-content:flex-end;padding-top:6px;">
+        <button type="button" class="soft" data-action="reset-feature-switches">恢复默认</button>
+      </div>
+    </section>
+  </div>`;
+  if (!me) {
+    root.innerHTML = `
+    <div class="login-shell settings-guest-shell">
+      <div class="settings-guest-wrap">
+        <div class="settings-guest-bar">
+          ${btn("back:settings", `${icon("back")}<span>返回设置</span>`, "back-btn")}
+          <b>功能开关</b>
+          <span class="space"></span>
+          ${btn("mode", modeIcon(), "mode-btn")}
+        </div>
+        ${body}
+      </div>
+    </div>`;
+    updateModeButtons();
+    updateThemeButtons();
+  } else {
+    shell("settings", body, { title: "功能开关", back: "settings" });
     updateThemeButtons();
   }
 }
@@ -6653,7 +6609,10 @@ async function render() {
     );
   }
   if (about) return aboutView();
-  if (page === "settings") return settingsView();
+  if (page === "settings") {
+    if (k === "features") return featureSwitchesView();
+    return settingsView();
+  }
   if (!me) return loginView();
   if (me.must_change || page === "password") return passwordView();
   if (page === "profile") return profile();
@@ -6792,9 +6751,6 @@ async function action(el) {
   }
   if (key === "toggle-cal-eggs") {
     return applyCalEggs(!calEggsEnabled, { notify: true, persist: true });
-  }
-  if (key === "open-feature-switches") {
-    return openFeatureSwitchesModal();
   }
   if (key === "reset-feature-switches") {
     FEATURE_SWITCHES.forEach((s) => s.set(s.def, { notify: false, persist: true }));
