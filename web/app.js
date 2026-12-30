@@ -66,11 +66,13 @@ const THEME_PRESETS = [
     intro: "白昼浦江晴空与入夜华灯初上交相辉映，东方明珠与陆家嘴天际线勾勒出申城墨韵风骨，伴你从容专注前行。",
   },
 ];
+const CAL_EGGS_KEY = "hly_cal_eggs";
 let currentMode = "light";
 let currentTheme = "burgundy";
 let mountainsEnabled = true;
 let moodEnabled = true;
 let glassEnabled = false;
+let calEggsEnabled = true;
 let modeTransitionRunning = false;
 let themeAssetsPreloaded = false;
 let allThemeAssetsPreloaded = false;
@@ -89,7 +91,7 @@ function preloadUrls(urls) {
 
 function themeAssetPair(themeId) {
   const map = {
-    burgundy: ["/static/mountains-light.png?v=bg1", "/static/mountains-dark.png?v=bg1"],
+    burgundy: ["/static/mountains-light.png?v=bg1", "/static/mountains-dark.png?v=bg2"],
     tianshan: ["/static/theme-sayram-light.webp?v=bg1", "/static/theme-sayram-dark.webp?v=bg1"],
     ink: ["/static/theme-lavender-light.webp?v=bg1", "/static/theme-lavender-dark.webp?v=bg1"],
     amber: ["/static/theme-poplar-light.webp?v=bg1", "/static/theme-poplar-dark.webp?v=bg1"],
@@ -207,6 +209,130 @@ function applyGlass(enabled, opts = {}) {
   updateThemeButtons();
   if (opts.notify) {
     toast(glassEnabled ? "已开启毛玻璃半透明窗口" : "已恢复实心不透明窗口");
+  }
+}
+
+function getSavedCalEggs() {
+  try {
+    return localStorage.getItem(CAL_EGGS_KEY) !== "off";
+  } catch (e) {}
+  return true;
+}
+
+function applyCalEggs(enabled, opts = {}) {
+  calEggsEnabled = Boolean(enabled);
+  if (opts.persist !== false) {
+    try {
+      if (calEggsEnabled) localStorage.removeItem(CAL_EGGS_KEY);
+      else localStorage.setItem(CAL_EGGS_KEY, "off");
+    } catch (e) {}
+  }
+  updateThemeButtons();
+  if (typeof rerenderCalendarSlot === "function" && $("#calendar-page-root")) {
+    rerenderCalendarSlot(true);
+  }
+  if (opts.notify) {
+    toast(calEggsEnabled ? "已开启日历历史彩蛋" : "已关闭日历历史彩蛋");
+  }
+}
+
+/* 可扩展功能开关注册表（后续新增实验性或个性化开关直接往这里追加即可） */
+const FEATURE_SWITCHES = [
+  {
+    id: "mountains",
+    action: "toggle-mountains",
+    title: "底部新疆风景装饰",
+    desc: "在全站页面底部展示淡淡的新疆风景",
+    get: () => mountainsEnabled,
+    set: (v, o) => applyMountains(v, o),
+    def: true,
+    onText: "已开启",
+    offText: "已隐藏",
+  },
+  {
+    id: "glass",
+    action: "toggle-glass",
+    title: "毛玻璃半透明窗口",
+    desc: "将卡片、侧栏与弹窗设为半透明质感，让底部风景自然透出",
+    get: () => glassEnabled,
+    set: (v, o) => applyGlass(v, o),
+    def: false,
+    onText: "已开启",
+    offText: "已关闭",
+  },
+  {
+    id: "mood",
+    action: "toggle-mood",
+    title: "节气与昼夜寄语",
+    desc: "按北京时间展示二十四节气、校园节点与时段问候",
+    get: () => moodEnabled,
+    set: (v, o) => applyMood(v, o),
+    def: true,
+    onText: "已开启",
+    offText: "已关闭",
+  },
+  {
+    id: "cal_eggs",
+    action: "toggle-cal-eggs",
+    title: "日历历史彩蛋",
+    desc: "浏览早年校历（如 1927 建校等历史节点）时展示隐藏彩蛋",
+    get: () => calEggsEnabled,
+    set: (v, o) => applyCalEggs(v, o),
+    def: true,
+    onText: "已开启",
+    offText: "已关闭",
+  },
+];
+
+function featureSwitchesSummaryText() {
+  const on = FEATURE_SWITCHES.filter((s) => s.get()).length;
+  return `集中管理装饰、视觉与实验性功能（已开启 ${on}/${FEATURE_SWITCHES.length} 项）`;
+}
+
+function openFeatureSwitchesModal() {
+  let dlg = $("#feature-switches-dialog");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "feature-switches-dialog";
+    dlg.className = "hly-dialog feature-switches-dialog";
+    document.body.appendChild(dlg);
+  }
+  const rowsHtml = FEATURE_SWITCHES.map((s) => {
+    const on = Boolean(s.get());
+    return `<div class="setting-row">
+      <div>
+        <b>${esc(s.title)}</b>
+        <small class="muted" style="display:block;">${esc(s.desc)}</small>
+      </div>
+      <button type="button" class="toggle-switch${on ? " is-on" : ""}" role="switch" aria-checked="${on}" data-action="${s.action}">
+        <span class="switch-state-text">${on ? s.onText : s.offText}</span>
+        <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
+      </button>
+    </div>`;
+  }).join("");
+  dlg.innerHTML = `<div class="stack" style="gap:12px;">
+    <div class="flex" style="justify-content:space-between;align-items:center;">
+      <div class="stack" style="gap:2px;">
+        <h2 style="margin:0;font-size:18px;">功能开关</h2>
+        <small class="muted">设置仅保存在当前设备浏览器，切换后即时生效</small>
+      </div>
+      <button type="button" class="icon-close" data-dlg-close aria-label="关闭">${icon("close")}</button>
+    </div>
+    <div class="feature-switches-list">${rowsHtml}</div>
+    <div class="flex" style="justify-content:space-between;padding-top:6px;">
+      <button type="button" class="soft" data-action="reset-feature-switches">恢复默认</button>
+      <button type="button" class="primary" data-dlg-close>完成</button>
+    </div>
+  </div>`;
+  dlg.onclick = (e) => {
+    if (e.target === dlg || e.target.closest("[data-dlg-close]")) {
+      dlg.close();
+    }
+  };
+  if (typeof dlg.showModal === "function") {
+    if (!dlg.open) dlg.showModal();
+  } else {
+    dlg.setAttribute("open", "");
   }
 }
 
@@ -453,24 +579,17 @@ function updateThemeButtons() {
     el.classList.toggle("active", active);
     el.setAttribute("aria-checked", String(active));
   });
-  $$('[data-action="toggle-mountains"]').forEach((el) => {
-    el.classList.toggle("is-on", mountainsEnabled);
-    el.setAttribute("aria-checked", String(mountainsEnabled));
-    const st = el.querySelector(".switch-state-text");
-    if (st) st.textContent = mountainsEnabled ? "已开启" : "已隐藏";
+  FEATURE_SWITCHES.forEach((s) => {
+    const on = Boolean(s.get());
+    $$(`[data-action="${s.action}"]`).forEach((el) => {
+      el.classList.toggle("is-on", on);
+      el.setAttribute("aria-checked", String(on));
+      const st = el.querySelector(".switch-state-text");
+      if (st) st.textContent = on ? s.onText : s.offText;
+    });
   });
-  $$('[data-action="toggle-mood"]').forEach((el) => {
-    el.classList.toggle("is-on", moodEnabled);
-    el.setAttribute("aria-checked", String(moodEnabled));
-    const st = el.querySelector(".switch-state-text");
-    if (st) st.textContent = moodEnabled ? "已开启" : "已关闭";
-  });
-  $$('[data-action="toggle-glass"]').forEach((el) => {
-    el.classList.toggle("is-on", glassEnabled);
-    el.setAttribute("aria-checked", String(glassEnabled));
-    const st = el.querySelector(".switch-state-text");
-    if (st) st.textContent = glassEnabled ? "已开启" : "已关闭";
-  });
+  const fsSummary = $("#feature-switches-summary");
+  if (fsSummary) fsSummary.textContent = featureSwitchesSummaryText();
   const descBox = $("#theme-desc-box");
   if (descBox) descBox.innerHTML = themeIntroHtml(currentTheme);
 }
@@ -1734,12 +1853,14 @@ function postRow(p, back, opts = {}) {
 }
 
 function messageRow(m, back) {
+  const adminOnly = !student() && me?.role === "admin" && m.teacher_role === "admin";
+  const toLabel = adminOnly && m.teacher && m.teacher !== me.id ? ` · 发给 ${esc(m.teacher_name || "管理员")}` : "";
   return btn(
     "go:message/" + m.id + "/" + back,
     `<span class="avatar">${safeInitial(m.name)}</span>
      <div class="info">
        <b>${esc(m.title)}</b>
-       <div class="meta">${esc(m.name)}<span>·</span>${date(m.created)}</div>
+       <div class="meta">${esc(m.name)}${toLabel}<span>·</span>${date(m.created)}${adminOnly ? `<span>·</span><span>仅管理员</span>` : ""}</div>
      </div>
      <span class="state ${m.reply_post ? "done" : "unread"}">${m.reply_post ? "已回复" : "待回复"}</span>`,
     "item",
@@ -2172,6 +2293,104 @@ function startUsageHeartbeat(section, rev, onBlocked) {
 }
 
 const CAL_KIND_LABEL = { activity: "活动", exam: "考试", holiday: "放假", meeting: "会议" };
+const CAL_MIN_YEAR = 1927;
+const CAL_MAX_YEAR = Math.max(2035, new Date().getFullYear() + 5);
+const CAL_EASTER_EGGS = {
+  "1927-09-01": { title: "金山中学建校", tag: "百年初心", desc: "1927 年秋，上海市金山中学正式肇基。近百年薪火相传，弦歌不辍。" },
+  "1949-10-01": { title: "开国大典", tag: "岁月如歌", desc: "1949 年 10 月 1 日，中华人民共和国成立，历史翻开崭新篇章。" },
+  "1969-07-20": { title: "人类首次登月", tag: "迈向星海", desc: "阿波罗 11 号踏上月球表面——个人一小步，人类一大步。" },
+  "2000-09-01": { title: "首届内高班开班", tag: "跨越天山", desc: "2000 年秋，全国首批内地新疆高中班开班，天山与东海由此紧密相连。" },
+  "2004-09-01": { title: "金中新疆部启航", tag: "石榴花开", desc: "金山中学承接内地新疆高中班办学使命，一代代学子在这里逐梦远航。" },
+  "2008-08-08": { title: "北京奥运开幕", tag: "同一梦想", desc: "第 29 届夏季奥林匹克运动会在北京鸟巢盛大开幕。" },
+  "2025-09-01": { title: "2025 学年启程", tag: "校园时光", desc: "新学期第一天，愿每一次晨跑与晚自习都照亮远方。" },
+  "2026-09-01": { title: "石榴云新学年", tag: "校园时光", desc: "欢迎来到 2026–2027 学年，石榴云伴你记录每一段成长。" },
+};
+function firstEggDateInMonth(y, m) {
+  const prefix = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-`;
+  const hit = Object.keys(CAL_EASTER_EGGS).find((k) => k.startsWith(prefix));
+  return hit || "";
+}
+function jumpToYearMonth(y, m) {
+  const nowD = new Date();
+  if (y === nowD.getFullYear() && m === nowD.getMonth() + 1) {
+    calSelectedDate = todayYmd();
+  } else {
+    calSelectedDate = (calEggsEnabled && firstEggDateInMonth(y, m)) || fmtYmd(y, m, 1);
+  }
+  switchCalendarMonth(y, m);
+}
+function openCalendarYmModal() {
+  let dlg = $("#cal-ym-dialog");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "cal-ym-dialog";
+    dlg.className = "hly-dialog cal-ym-dialog";
+    document.body.appendChild(dlg);
+  }
+  const eras = [
+    { id: "recent", label: "近期", from: 2024, to: CAL_MAX_YEAR },
+    { id: "2010s", label: "2010年代", from: 2010, to: 2023 },
+    { id: "2000s", label: "2000年代", from: 2000, to: 2009 },
+    { id: "1990s", label: "1990年代", from: 1990, to: 1999 },
+    { id: "early", label: "早年 (1927-1989)", from: CAL_MIN_YEAR, to: 1989 },
+  ];
+  let pickedYear = Math.max(CAL_MIN_YEAR, Math.min(CAL_MAX_YEAR, calViewYear));
+  let activeEra = eras.find((e) => pickedYear >= e.from && pickedYear <= e.to)?.id || "recent";
+  const renderYm = () => {
+    const era = eras.find((e) => e.id === activeEra) || eras[0];
+    const years = [];
+    for (let y = era.to; y >= era.from; y--) years.push(y);
+    dlg.innerHTML = `<div class="stack" style="gap:12px;">
+      <div class="flex" style="justify-content:space-between;align-items:center;">
+        <h2 style="margin:0;font-size:17px;">选择年份与月份</h2>
+        <button type="button" class="icon-close" data-dlg-close aria-label="关闭">${icon("close")}</button>
+      </div>
+      <div class="cal-ym-eras">${eras.map((e) => `<button type="button" class="cal-ym-era-btn${e.id === activeEra ? " active" : ""}" data-ym-era="${e.id}">${esc(e.label)}</button>`).join("")}</div>
+      <div class="cal-ym-years">${years.map((y) => `<button type="button" class="cal-ym-year-btn${y === pickedYear ? " active" : ""}" data-ym-year="${y}">${y}</button>`).join("")}</div>
+      <div class="cal-ym-months">${CN_MONTH_NAMES.map((mn, i) => `<button type="button" class="cal-ym-month-btn${pickedYear === calViewYear && i + 1 === calViewMonth ? " active" : ""}" data-ym-month="${i + 1}">${i + 1}月</button>`).join("")}</div>
+      <div class="flex" style="justify-content:space-between;padding-top:4px;">
+        <button type="button" class="soft" data-ym-today>回到今天</button>
+        <button type="button" class="link" data-dlg-close>取消</button>
+      </div>
+    </div>`;
+    const activeYrBtn = dlg.querySelector(".cal-ym-year-btn.active");
+    if (activeYrBtn) activeYrBtn.scrollIntoView({ block: "center" });
+  };
+  dlg.onclick = (e) => {
+    if (e.target === dlg || e.target.closest("[data-dlg-close]")) return dlg.close();
+    if (e.target.closest("[data-ym-today]")) {
+      const d = new Date();
+      calSelectedDate = todayYmd();
+      switchCalendarMonth(d.getFullYear(), d.getMonth() + 1);
+      return dlg.close();
+    }
+    const eraBtn = e.target.closest("[data-ym-era]");
+    if (eraBtn) {
+      activeEra = eraBtn.dataset.ymEra;
+      const era = eras.find((x) => x.id === activeEra);
+      if (era && (pickedYear < era.from || pickedYear > era.to)) {
+        pickedYear = era.id === "early" ? 1927 : era.to;
+      }
+      return renderYm();
+    }
+    const yrBtn = e.target.closest("[data-ym-year]");
+    if (yrBtn) {
+      pickedYear = Number(yrBtn.dataset.ymYear);
+      return renderYm();
+    }
+    const mBtn = e.target.closest("[data-ym-month]");
+    if (mBtn) {
+      jumpToYearMonth(pickedYear, Number(mBtn.dataset.ymMonth));
+      return dlg.close();
+    }
+  };
+  renderYm();
+  if (typeof dlg.showModal === "function") {
+    if (!dlg.open) dlg.showModal();
+  } else {
+    dlg.setAttribute("open", "");
+  }
+}
 const CN_MONTH_NAMES = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
 const LUNAR_DAYS = ["", "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十", "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十", "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"];
 const CN_HOLIDAYS = {
@@ -2425,10 +2644,12 @@ function buildMonthCells(y, m, selectedYmd, list, actionName) {
     const lunar = getLunarInfo(cy, cm, cd);
     const hol = CN_HOLIDAYS[ymd];
     const term = CN_TERMS[ymd];
+    const egg = calEggsEnabled ? CAL_EASTER_EGGS[ymd] : null;
     const evs = eventsOnDate(ymd, list);
     const pills = [];
-    if (hol?.name) pills.push(`<span class="cal-pill is-holiday">★ ${esc(hol.name)}</span>`);
-    else if (term) pills.push(`<span class="cal-pill is-term">★ ${esc(term)}</span>`);
+    if (egg) pills.push(`<span class="cal-pill is-egg">✨ ${esc(egg.title)}</span>`);
+    if (hol?.name && pills.length < 2) pills.push(`<span class="cal-pill is-holiday">★ ${esc(hol.name)}</span>`);
+    else if (term && pills.length < 2) pills.push(`<span class="cal-pill is-term">★ ${esc(term)}</span>`);
     for (const ev of evs) {
       if (pills.length >= 2) break;
       const prefix = ev.event_time ? `${ev.event_time} ` : "";
@@ -2481,6 +2702,13 @@ function renderCalendarPageInner() {
   const selLunar = getLunarInfo(sy, sm, sd);
   const selHol = CN_HOLIDAYS[calSelectedDate];
   const selTerm = CN_TERMS[calSelectedDate];
+  const selEgg = calEggsEnabled ? CAL_EASTER_EGGS[calSelectedDate] : null;
+  const eggCardHtml = selEgg
+    ? `<div class="cal-egg-card"><b>✨ ${esc(selEgg.tag)} · ${esc(selEgg.title)}</b><small>${esc(selEgg.desc)}</small></div>`
+    : "";
+  const timeMachineBar = calEggsEnabled && calViewYear < 2000
+    ? `<div class="cal-timemachine-bar"><span>✨ 时光机模式 · 正在浏览 ${calViewYear} 年</span><button type="button" class="link" data-action="cal-today" style="font-size:12px;">回到今天</button></div>`
+    : "";
   const canPub = canPublishCalendar();
   const canAdd = Boolean(me);
   const dayEvents = eventsOnDate(calSelectedDate, calEventsCache);
@@ -2526,7 +2754,20 @@ function renderCalendarPageInner() {
          <label>${canPub ? "待办/活动标题" : "个人待办内容"}<input name="title" maxlength="60" required placeholder="${canPub ? "例如：高二阶段考试 / 民族团结主题班会" : "例如：交数学作业 / 复习英语单词"}"></label>
          <div class="grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
            <label>开始日期<input name="event_date" type="date" required value="${esc(calSelectedDate)}"></label>
-           <label>具体时间（选填）<input name="event_time" type="time"></label>
+           <label>具体时间（选填）
+             <input type="hidden" name="event_time" id="cal-event-time" value="">
+             <div class="cal-time-inline" id="cal-time-inline">
+               <select id="cal-time-hour" aria-label="小时">
+                 <option value="">--</option>
+                 ${Array.from({ length: 24 }, (_, i) => { const s = String(i).padStart(2, "0"); return `<option value="${s}">${s}</option>`; }).join("")}
+               </select>
+               <span class="cal-time-sep" aria-hidden="true">:</span>
+               <select id="cal-time-min" aria-label="分钟" disabled>
+                 ${Array.from({ length: 60 }, (_, i) => { const s = String(i).padStart(2, "0"); return `<option value="${s}">${s}</option>`; }).join("")}
+               </select>
+               <button type="button" class="cal-time-clear" id="cal-time-clear" aria-label="清空时间" hidden>×</button>
+             </div>
+           </label>
          </div>
          <div class="grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
            <label>结束日期（选填）<input name="end_date" type="date"></label>
@@ -2552,16 +2793,18 @@ function renderCalendarPageInner() {
   return `<div class="cal-layout">
     <section class="card cal-apple-card stack" style="gap:6px;">
       <div class="cal-apple-head">
-        <div class="cal-month-title">
+        <button type="button" class="cal-month-btn" data-action="cal-open-ym" aria-label="快速选择年份和月份">
           <h2>${CN_MONTH_NAMES[calViewMonth - 1]}</h2>
           <span>${calViewYear}年</span>
-        </div>
+          <span class="cal-ym-caret" aria-hidden="true">▾</span>
+        </button>
         <div class="cal-nav">
           <button type="button" data-action="cal-prev" aria-label="上个月">‹</button>
           <button type="button" data-action="cal-today">今天</button>
           <button type="button" data-action="cal-next" aria-label="下个月">›</button>
         </div>
       </div>
+      ${timeMachineBar}
       <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="is-wknd">六</span><span class="is-wknd">日</span></div>
       <div class="cal-grid">${buildMonthCells(calViewYear, calViewMonth, calSelectedDate, calEventsCache, "cal-pick")}</div>
     </section>
@@ -2574,6 +2817,7 @@ function renderCalendarPageInner() {
         ${canAdd ? btn("cal-toggle-form", calShowForm ? "收起" : `${icon("plus")}${canPub ? "添加活动" : "添加待办"}`, "soft") : ""}
       </div>
       ${holBanner}
+      ${eggCardHtml}
       ${formHtml}
       <div class="stack" style="gap:8px;">${eventsHtml}</div>
     </section>
@@ -2645,6 +2889,47 @@ function bindCalForm() {
       if (el && typeof v === "string") el.value = v;
     }
     calFormDraft = null;
+  }
+  const timeHidden = form.querySelector("#cal-event-time");
+  const hourSel = form.querySelector("#cal-time-hour");
+  const minSel = form.querySelector("#cal-time-min");
+  const clearBtn = form.querySelector("#cal-time-clear");
+  const syncTimeFromHidden = (val) => {
+    if (!timeHidden || !hourSel || !minSel || !clearBtn) return;
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(val || "").trim());
+    if (m) {
+      hourSel.value = m[1];
+      minSel.disabled = false;
+      minSel.value = m[2];
+      timeHidden.value = `${m[1]}:${m[2]}`;
+      clearBtn.hidden = false;
+    } else {
+      hourSel.value = "";
+      minSel.value = "00";
+      minSel.disabled = true;
+      timeHidden.value = "";
+      clearBtn.hidden = true;
+    }
+  };
+  if (timeHidden && hourSel && minSel && clearBtn) {
+    hourSel.onchange = () => {
+      if (!hourSel.value) {
+        syncTimeFromHidden("");
+      } else {
+        minSel.disabled = false;
+        const mm = minSel.value || "00";
+        minSel.value = mm;
+        timeHidden.value = `${hourSel.value}:${mm}`;
+        clearBtn.hidden = false;
+      }
+    };
+    minSel.onchange = () => {
+      if (hourSel.value) {
+        timeHidden.value = `${hourSel.value}:${minSel.value || "00"}`;
+      }
+    };
+    clearBtn.onclick = () => syncTimeFromHidden("");
+    syncTimeFromHidden(timeHidden.value);
   }
   const modeSel = form.querySelector("#cal-scope-mode");
   if (modeSel) {
@@ -3150,7 +3435,7 @@ function passwordView() {
 }
 
 /* ---------------- ③-b 设置与关于 ---------------- */
-let appVersion = "1.7.7";
+let appVersion = "1.7.8";
 function aboutView() {
   root.innerHTML = `
   <main class="hly-about">
@@ -3210,38 +3495,13 @@ function settingsView() {
         <div id="theme-desc-box" class="theme-desc-box" aria-live="polite">${themeIntroHtml(currentTheme)}</div>
       </div>
 
-      <div class="setting-row">
+      <button type="button" class="setting-row" data-action="open-feature-switches">
         <div>
-          <b>装饰开关</b>
-          <small class="muted" style="display:block;">在全站页面底部展示淡淡的新疆风景</small>
+          <b>功能开关</b>
+          <small class="muted" id="feature-switches-summary" style="display:block;">${esc(featureSwitchesSummaryText())}</small>
         </div>
-        <button type="button" class="toggle-switch${mountainsEnabled ? " is-on" : ""}" role="switch" aria-checked="${mountainsEnabled}" data-action="toggle-mountains">
-          <span class="switch-state-text">${mountainsEnabled ? "已开启" : "已隐藏"}</span>
-          <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
-        </button>
-      </div>
-
-      <div class="setting-row">
-        <div>
-          <b>毛玻璃半透明窗口</b>
-          <small class="muted" style="display:block;">将卡片、侧栏与弹窗设为半透明质感，让底部风景自然透出</small>
-        </div>
-        <button type="button" class="toggle-switch${glassEnabled ? " is-on" : ""}" role="switch" aria-checked="${glassEnabled}" data-action="toggle-glass">
-          <span class="switch-state-text">${glassEnabled ? "已开启" : "已关闭"}</span>
-          <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
-        </button>
-      </div>
-
-      <div class="setting-row">
-        <div>
-          <b>节气与昼夜寄语</b>
-          <small class="muted" style="display:block;">按北京时间展示二十四节气、校园节点与时段问候</small>
-        </div>
-        <button type="button" class="toggle-switch${moodEnabled ? " is-on" : ""}" role="switch" aria-checked="${moodEnabled}" data-action="toggle-mood">
-          <span class="switch-state-text">${moodEnabled ? "已开启" : "已关闭"}</span>
-          <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
-        </button>
-      </div>
+        ${icon("arrow")}
+      </button>
       <button type="button" class="setting-row" data-action="go:settings/about">
         <b>关于</b>${icon("arrow")}
       </button>
@@ -4260,7 +4520,7 @@ async function writeMessage(rev) {
             ? teachers
                 .map((t, idx) => {
                   const sub = [t.department, Array.isArray(t.titles) && t.titles.length ? t.titles.join(" / ") : "", t.grade + t.room].filter(Boolean).join(" · ");
-                  return `<label class="choice-pill"><input type="radio" name="teacher" value="${t.id}" ${idx === 0 && !draft?.data?.teacher ? "checked" : ""} required><span class="choice-pill-meta"><span>${esc(t.name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
+                  return `<label class="choice-pill"><input type="radio" name="teacher" value="${t.id}" data-role="${esc(t.role || "teacher")}" ${idx === 0 && !draft?.data?.teacher ? "checked" : ""} required><span class="choice-pill-meta"><span>${esc(t.name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
                 })
                 .join("")
             : `<p class="muted">暂无可接收反馈的老师</p>`
@@ -4269,19 +4529,31 @@ async function writeMessage(rev) {
     </div>
     <label>标题<input name="title" required maxlength="120" placeholder="简短概括反馈内容"></label>
     <label>内容<textarea name="body" maxlength="5000" required placeholder="请详细描述你的建议或遇到的问题"></textarea></label>
-    <p class="muted">仅你和所选老师可见。每人每小时最多提交一条反馈，输入内容自动暂存为草稿。</p>
+    <p class="muted" id="write-privacy-hint">仅你和所选老师可见。每人每小时最多提交一条反馈，输入内容自动暂存为草稿。</p>
     <div><button type="submit" class="primary">提交反馈</button></div>
   </form>`;
   shell("feedback", body, { title: "提交反馈", back: "feedback" });
-  if (draft && $("#write")) {
-    const f = $("#write");
+  const fWrite = $("#write");
+  const syncPrivacyHint = () => {
+    const hint = $("#write-privacy-hint");
+    const checked = fWrite?.querySelector('input[name="teacher"]:checked');
+    if (!hint || !checked) return;
+    hint.textContent = checked.dataset.role === "admin"
+      ? "发给管理员的反馈仅你和管理员可见，普通老师无法查看。每人每小时最多提交一条反馈，输入内容自动暂存为草稿。"
+      : "仅你和所选老师可见。每人每小时最多提交一条反馈，输入内容自动暂存为草稿。";
+  };
+  if (draft && fWrite) {
     if (draft.data.teacher) {
-      const targetRadio = f.querySelector(`input[name="teacher"][value="${CSS.escape(String(draft.data.teacher))}"]`);
+      const targetRadio = fWrite.querySelector(`input[name="teacher"][value="${CSS.escape(String(draft.data.teacher))}"]`);
       if (targetRadio) targetRadio.checked = true;
     }
-    if (draft.data.title) f.elements.title.value = draft.data.title;
-    if (draft.data.body) f.elements.body.value = draft.data.body;
+    if (draft.data.title) fWrite.elements.title.value = draft.data.title;
+    if (draft.data.body) fWrite.elements.body.value = draft.data.body;
   }
+  fWrite?.querySelectorAll('input[name="teacher"]').forEach((r) => {
+    r.addEventListener("change", syncPrivacyHint);
+  });
+  syncPrivacyHint();
 }
 
 async function message(id, back, rev) {
@@ -4295,8 +4567,9 @@ async function message(id, back, rev) {
       })
       .catch(() => {});
   }
-  const canRecallMsg = Boolean(me && (m.student === me.id || student() || canModerate()));
-  const canRecallReply = Boolean(me && m.reply && (m.teacher === me.id || canModerate()));
+  const isAdminFeedback = m.teacher_role === "admin";
+  const canRecallMsg = Boolean(me && (m.student === me.id || student() || (isAdminFeedback ? me.role === "admin" : canModerate())));
+  const canRecallReply = Boolean(me && m.reply && (m.teacher === me.id || (isAdminFeedback ? me.role === "admin" : canModerate())));
   const replyDraft = !student() && !m.reply ? loadDraft("reply:" + id) : null;
   const followupsHtml = (m.replies || []).map((r) => {
     const badgeText = r.sender_role === "student" ? "学生追问" : r.sender_role === "admin" ? "管理员回复" : "老师回复";
@@ -4310,13 +4583,14 @@ async function message(id, back, rev) {
       <p class="body">${esc(r.body)}</p>
     </section>`;
   }).join("");
-  const canFollowup = Boolean(m.reply && me && (me.id === m.student || me.id === m.teacher || me.role === "admin" || canModerate()));
+  const canFollowup = Boolean(m.reply && me && (me.id === m.student || me.id === m.teacher || me.role === "admin" || (!isAdminFeedback && canModerate())));
   const body = `
   <section class="card stack">
     <div class="flex" style="justify-content:space-between;">
       <div class="flex">
         <span class="badge feedback">反馈</span>
-        <span class="muted">${student() ? "发送给 " : esc(m.grade + m.room) + " "}${esc(m.name)} · ${date(m.created, true)}</span>
+        ${isAdminFeedback ? `<span class="badge">仅管理员可见</span>` : ""}
+        <span class="muted">${student() ? "发送给 " : esc(m.grade + m.room) + " "}${esc(m.name)}${!student() && isAdminFeedback && m.teacher_name ? ` · 发给 ${esc(m.teacher_name)}` : ""} · ${date(m.created, true)}</span>
       </div>
       ${canRecallMsg ? btn("recall-msg:" + m.id, "撤回反馈", "danger-btn") : ""}
     </div>
@@ -6516,6 +6790,17 @@ async function action(el) {
   if (key === "toggle-glass") {
     return applyGlass(!glassEnabled, { notify: true, persist: true });
   }
+  if (key === "toggle-cal-eggs") {
+    return applyCalEggs(!calEggsEnabled, { notify: true, persist: true });
+  }
+  if (key === "open-feature-switches") {
+    return openFeatureSwitchesModal();
+  }
+  if (key === "reset-feature-switches") {
+    FEATURE_SWITCHES.forEach((s) => s.set(s.def, { notify: false, persist: true }));
+    toast("已恢复全部功能开关默认设置");
+    return;
+  }
   if (key === "chat-older") return loadOlderAdminChat();
   if (key === "chat-refresh") {
     await syncAdminChatLatest(true);
@@ -6559,6 +6844,9 @@ async function action(el) {
     return;
   }
   if (key === "xlsx") return downloadXlsx(value);
+  if (key === "cal-open-ym") {
+    return openCalendarYmModal();
+  }
   if (key === "cal-prev") {
     const [ny, nm] = shiftMonth(calViewYear, calViewMonth, -1);
     switchCalendarMonth(ny, nm);
@@ -7592,6 +7880,9 @@ window.addEventListener("storage", (e) => {
   if (e.key === GLASS_KEY || e.key === null) {
     applyGlass(getSavedGlass(), { persist: false, notify: false });
   }
+  if (e.key === CAL_EGGS_KEY || e.key === null) {
+    applyCalEggs(getSavedCalEggs(), { persist: false, notify: false });
+  }
 });
 
 function initStableViewportLock() {
@@ -7671,6 +7962,7 @@ async function start() {
   applyMountains(getSavedMountains(), { persist: false, notify: false });
   applyMood(getSavedMood(), { persist: false, notify: false });
   applyGlass(getSavedGlass(), { persist: false, notify: false });
+  applyCalEggs(getSavedCalEggs(), { persist: false, notify: false });
   applyModePref(getSavedModePref(), { persist: false, notify: false });
   if (location.protocol !== "file:" && "serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});

@@ -1298,10 +1298,12 @@ class V15Features(unittest.TestCase):
         self.assertEqual(sw.headers.get("cache-control"), "no-cache")
         self.assertIn("worker-src 'self'", sw.headers.get("content-security-policy", ""))
 
+        from main import APP_VERSION
+
         root_res = client.get("/")
         self.assertEqual(root_res.status_code, 200)
         self.assertEqual(root_res.headers.get("cache-control"), "no-cache")
-        self.assertIn("v=1.7.7", root_res.text)
+        self.assertIn(f"v={APP_VERSION}", root_res.text)
 
         js_res = client.get("/static/app.js?v=1.6.6")
         self.assertEqual(js_res.status_code, 200)
@@ -1314,7 +1316,7 @@ class V15Features(unittest.TestCase):
         cfg_res = client.get("/api/config")
         self.assertEqual(cfg_res.status_code, 200)
         self.assertEqual(cfg_res.headers.get("cache-control"), "private, no-store")
-        self.assertEqual(cfg_res.json().get("version"), "1.7.7")
+        self.assertEqual(cfg_res.json().get("version"), APP_VERSION)
 
     def test_calendar_personal_scope_time_and_teacher_forms(self):
         admin = self.login("admin")
@@ -1617,6 +1619,99 @@ class V15Features(unittest.TestCase):
         self.assertEqual(rows[0]["username"], "highuid_stu")
         self.assertIsNotNone(rows[0]["sent_at"])
         self.assertEqual(rows[0]["answers"], ["反馈很好"])
+
+    def test_admin_feedback_hidden_from_teachers_and_moderators(self):
+        import admin_store
+        from db import password_hash
+
+        admin1 = self.login("admin")
+        # Create a second admin via admin_store, a regular teacher, and a teacher with moderate perm
+        admin_store.register(
+            self.db, "admin_two", "管理员二号", password_hash("Password1234")
+        )
+
+        tm_res = admin1.post(
+            "/api/accounts",
+            json={
+                "username": "mod_teacher",
+                "name": "审核老师",
+                "password": "Password1",
+                "role": "teacher",
+                "grade": "",
+                "room": "",
+                "perms": {
+                    "publish": True,
+                    "publish_notice": True,
+                    "publish_news": True,
+                    "publish_form": True,
+                    "publish_calendar": True,
+                    "notify_individual": True,
+                    "reply_feedback": True,
+                    "view_summary": True,
+                    "moderate": True,
+                    "publish_scope": "all",
+                },
+            },
+        )
+        self.assertEqual(tm_res.status_code, 201, tm_res.text)
+        tm_id = tm_res.json()["user"]["id"]
+        self.db.execute("UPDATE users SET must_change=0 WHERE id=?", (tm_id,))
+        self.db.commit()
+
+        admin2 = self.login("admin_two", "Password1234")
+        teacher = self.login("teacher")
+        mod_teacher = self.login("mod_teacher", "Password1")
+        stu = self.login("student")
+
+        # Student sends feedback to admin1
+        a1_id = admin1.get("/api/me").json()["id"]
+        fb_res = stu.post(
+            "/api/messages",
+            json={"title": "仅管理员私密反馈", "body": "敏感内容", "teacher": a1_id},
+        )
+        self.assertEqual(fb_res.status_code, 201, fb_res.text)
+        fid = fb_res.json()["id"]
+
+        # Both admins see it in /api/messages, /api/home pending, /api/messages/{fid}, /api/moderation/items
+        for adm in (admin1, admin2):
+            self.assertTrue(any(m["id"] == fid for m in adm.get("/api/messages").json()))
+            self.assertGreaterEqual(adm.get("/api/home").json()["pending"], 1)
+            self.assertEqual(adm.get(f"/api/messages/{fid}").status_code, 200)
+            mod_items = adm.get("/api/moderation/items?kind=feedback").json()["items"]
+            self.assertTrue(any(x["id"] == fid for x in mod_items))
+
+        # Regular teacher and moderating teacher MUST NOT see it anywhere
+        for tclient in (teacher, mod_teacher):
+            self.assertFalse(any(m["id"] == fid for m in tclient.get("/api/messages").json()))
+            self.assertEqual(tclient.get(f"/api/messages/{fid}").status_code, 404)
+            self.assertEqual(
+                tclient.post(f"/api/messages/{fid}/reply", json={"body": "越权回复"}).status_code,
+                404,
+            )
+            self.assertEqual(tclient.delete(f"/api/messages/{fid}").status_code, 403)
+        mod_t_items = mod_teacher.get("/api/moderation/items?kind=feedback").json()["items"]
+        self.assertFalse(any(x["id"] == fid for x in mod_t_items))
+
+        # Admin2 can reply to feedback addressed to admin1
+        rep = admin2.post(f"/api/messages/{fid}/reply", json={"body": "管理员已收到"})
+        self.assertEqual(rep.status_code, 200, rep.text)
+        reply_pid = rep.json()["id"]
+        self.assertEqual(admin2.get(f"/api/posts/{reply_pid}").json()["subtitle"], "管理员回复了你的反馈")
+
+        # Teachers/moderators cannot read the reply post or send followup
+        for tclient in (teacher, mod_teacher):
+            self.assertEqual(tclient.get(f"/api/posts/{reply_pid}").status_code, 404)
+            self.assertEqual(
+                tclient.post(f"/api/messages/{fid}/followup", json={"body": "越权追问"}).status_code,
+                403,
+            )
+            self.assertEqual(tclient.delete(f"/api/messages/{fid}/reply").status_code, 403)
+
+    def test_calendar_historic_year_query(self):
+        stu = self.login("student")
+        res = stu.get("/api/calendar?month=1927-09")
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json(), [])
 
 
 if __name__ == "__main__":

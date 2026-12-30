@@ -353,11 +353,17 @@ def home(db: DB, me: User):
                 (now(), me["id"]),
             ).fetchone()
         )
+    pending_sql = (
+        "(SELECT COUNT(*) FROM feedback f JOIN users t ON t.id=f.teacher "
+        "WHERE (f.teacher=? OR t.role='admin') AND f.deleted=0 AND f.reply_post IS NULL)"
+        if me["role"] == "admin"
+        else "(SELECT COUNT(*) FROM feedback WHERE teacher=? AND deleted=0 AND reply_post IS NULL)"
+    )
     return dict(
         db.execute(
-            """SELECT
+            f"""SELECT
         (SELECT COUNT(*) FROM posts WHERE author=? AND deleted=0) AS published,
-        (SELECT COUNT(*) FROM feedback WHERE teacher=? AND deleted=0 AND reply_post IS NULL) AS pending,
+        {pending_sql} AS pending,
         (SELECT COUNT(*) FROM recipients r JOIN posts p ON r.post=p.id
          WHERE r.uid=? AND p.deleted=0 AND p.review_status='approved' AND p.kind='notice' AND r.read_at IS NULL) AS notices,
         (SELECT COUNT(*) FROM recipients r JOIN posts p ON r.post=p.id
@@ -499,6 +505,22 @@ def get_post(db, me, pid, allow_mod=False):
     row = db.execute(sql, params).fetchone()
     check(row, "内容不存在或无权访问", 404)
     result = dict(row)
+    if (
+        result["kind"] == "feedback"
+        and me["role"] != "admin"
+        and result["author"] != me["id"]
+        and not result.get("is_recipient")
+    ):
+        author_role = db.execute(
+            "SELECT role FROM users WHERE id=?", (result["author"],)
+        ).fetchone()
+        linked_admin = db.execute(
+            """SELECT 1 FROM feedback f JOIN users t ON t.id=f.teacher
+               WHERE f.reply_post=? AND t.role='admin' LIMIT 1""",
+            (pid,),
+        ).fetchone()
+        if (author_role and author_role["role"] == "admin") or linked_admin:
+            check(False, "内容不存在或无权访问", 404)
     result["questions"] = json.loads(result["questions"])
     if result.get("answers"):
         result["answers"] = json.loads(result["answers"])
@@ -662,11 +684,10 @@ def message(request: Request, payload: Message, db: DB, me: User):
     check(me["role"] == "student")
     check(payload.title.strip() and payload.body.strip(), "请填写反馈标题与内容", 422)
     with changing(db, request) as events:
-        check(
-            db.execute(
-                TEACHERS + " AND id=?", (me["grade"], me["room"], payload.teacher)
-            ).fetchone()
-        )
+        target = db.execute(
+            TEACHERS + " AND id=?", (me["grade"], me["room"], payload.teacher)
+        ).fetchone()
+        check(target)
         last = db.execute(
             "SELECT MAX(created) FROM feedback WHERE student=?", (me["id"],)
         ).fetchone()[0]
@@ -682,7 +703,15 @@ def message(request: Request, payload: Message, db: DB, me: User):
             "INSERT INTO feedback(student,teacher,title,body,created) VALUES(?,?,?,?,?)",
             (me["id"], payload.teacher, payload.title.strip(), payload.body, ts),
         ).lastrowid
-        events.inbox.add(payload.teacher)
+        if target["role"] == "admin":
+            events.inbox.update(
+                r[0]
+                for r in db.execute(
+                    "SELECT id FROM users WHERE active AND role='admin'"
+                )
+            )
+        else:
+            events.inbox.add(payload.teacher)
         events.views.add(me["id"])
     return {"id": fid}
 
@@ -696,14 +725,23 @@ def messages(
     limit: int = Query(20, ge=1, le=50),
 ):
     student = me["role"] == "student"
-    sql = """SELECT f.id,f.title,f.body,f.created,f.reply_post,u.name,u.grade,u.room
-          FROM feedback f JOIN users u ON """
-    sql += (
-        "u.id=f.teacher WHERE f.student=?"
-        if student
-        else "u.id=f.student WHERE f.teacher=?"
-    )
-    args = [me["id"]]
+    if student:
+        sql = """SELECT f.id,f.title,f.body,f.created,f.reply_post,f.teacher,
+                 u.name,u.grade,u.room,u.name AS teacher_name,u.role AS teacher_role
+                 FROM feedback f JOIN users u ON u.id=f.teacher WHERE f.student=?"""
+        args = [me["id"]]
+    elif me["role"] == "admin":
+        sql = """SELECT f.id,f.title,f.body,f.created,f.reply_post,f.teacher,
+                 u.name,u.grade,u.room,t.name AS teacher_name,t.role AS teacher_role
+                 FROM feedback f JOIN users u ON u.id=f.student JOIN users t ON t.id=f.teacher
+                 WHERE (f.teacher=? OR t.role='admin')"""
+        args = [me["id"]]
+    else:
+        sql = """SELECT f.id,f.title,f.body,f.created,f.reply_post,f.teacher,
+                 u.name,u.grade,u.room,t.name AS teacher_name,t.role AS teacher_role
+                 FROM feedback f JOIN users u ON u.id=f.student JOIN users t ON t.id=f.teacher
+                 WHERE f.teacher=?"""
+        args = [me["id"]]
     sql += " AND f.deleted=0"
     if pending:
         sql += " AND f.reply_post IS NULL"
@@ -721,10 +759,19 @@ def reply(request: Request, fid: ID, payload: Reply, db: DB, me: Staff):
     check(payload.body.strip(), "请填写回复", 422)
     with changing(db, request) as events:
         row = db.execute(
-            "SELECT * FROM feedback WHERE id=? AND teacher=? AND deleted=0",
-            (fid, me["id"]),
+            """SELECT f.*,t.role AS teacher_role
+               FROM feedback f JOIN users t ON t.id=f.teacher
+               WHERE f.id=? AND f.deleted=0""",
+            (fid,),
         ).fetchone()
-        check(row, "反馈不存在", 404)
+        allowed = bool(
+            row
+            and (
+                row["teacher"] == me["id"]
+                or (me["role"] == "admin" and row["teacher_role"] == "admin")
+            )
+        )
+        check(allowed, "反馈不存在", 404)
         check(not row["reply_post"], "已经回复", 409)
         post = publish(
             db,
@@ -732,7 +779,7 @@ def reply(request: Request, fid: ID, payload: Reply, db: DB, me: Staff):
             Article(
                 kind="feedback",
                 title=row["title"],
-                subtitle="老师回复了你的反馈",
+                subtitle="管理员回复了你的反馈" if me["role"] == "admin" else "老师回复了你的反馈",
                 body=payload.body,
                 audience=Audience(mode="students", ids=[row["student"]]),
             ),
@@ -749,15 +796,23 @@ def followup_message(request: Request, fid: ID, payload: Reply, db: DB, me: User
     check(text, "请填写回复内容", 422)
     with changing(db, request) as events:
         row = db.execute(
-            "SELECT id,student,teacher,reply_post FROM feedback WHERE id=? AND deleted=0",
+            """SELECT f.id,f.student,f.teacher,f.reply_post,t.role AS teacher_role
+               FROM feedback f JOIN users t ON t.id=f.teacher
+               WHERE f.id=? AND f.deleted=0""",
             (fid,),
         ).fetchone()
         check(row, "反馈不存在", 404)
-        can_mod = me["role"] == "admin" or user_perms(me).get("moderate")
-        check(
-            me["id"] in (row["student"], row["teacher"]) or can_mod,
-            "无权回复此反馈",
-        )
+        if row["teacher_role"] == "admin":
+            check(
+                me["role"] == "admin" or me["id"] == row["student"],
+                "无权回复此反馈",
+            )
+        else:
+            can_mod = me["role"] == "admin" or user_perms(me).get("moderate")
+            check(
+                me["id"] in (row["student"], row["teacher"]) or can_mod,
+                "无权回复此反馈",
+            )
         check(row["reply_post"], "请等待老师首次回复后再继续对话", 409)
         ts = now()
         cur = db.execute(
@@ -766,9 +821,14 @@ def followup_message(request: Request, fid: ID, payload: Reply, db: DB, me: User
         )
         rid = cur.lastrowid
         audit(db, me["id"], "feedback_followup", fid)
-        other = row["teacher"] if me["id"] == row["student"] else row["student"]
-        events.views.add(other)
-        events.inbox.add(other)
+        if me["id"] == row["student"] and row["teacher_role"] == "admin":
+            for r in db.execute("SELECT id FROM users WHERE active AND role='admin'"):
+                events.views.add(r[0])
+                events.inbox.add(r[0])
+        else:
+            other = row["teacher"] if me["id"] == row["student"] else row["student"]
+            events.views.add(other)
+            events.inbox.add(other)
     return {
         "id": rid,
         "feedback_id": fid,
@@ -784,19 +844,20 @@ def followup_message(request: Request, fid: ID, payload: Reply, db: DB, me: User
 def get_message(fid: ID, db: DB, me: User):
     can_mod = me["role"] == "admin" or user_perms(me).get("moderate")
     student = me["role"] == "student"
-    sql = """SELECT f.id,f.student,f.teacher,f.title,f.body,f.created,f.reply_post,u.name,u.grade,u.room,p.body AS reply
-          FROM feedback f LEFT JOIN posts p ON p.id=f.reply_post JOIN users u ON """
+    sql = """SELECT f.id,f.student,f.teacher,f.title,f.body,f.created,f.reply_post,
+             u.name,u.grade,u.room,t.name AS teacher_name,t.role AS teacher_role,p.body AS reply
+             FROM feedback f LEFT JOIN posts p ON p.id=f.reply_post
+             JOIN users t ON t.id=f.teacher
+             JOIN users u ON """
     sql += "u.id=f.teacher" if student else "u.id=f.student"
-    if can_mod:
-        row = db.execute(sql + " WHERE f.deleted=0 AND f.id=?", (fid,)).fetchone()
-    elif student:
-        row = db.execute(
-            sql + " WHERE f.deleted=0 AND f.student=? AND f.id=?", (me["id"], fid)
-        ).fetchone()
-    else:
-        row = db.execute(
-            sql + " WHERE f.deleted=0 AND f.teacher=? AND f.id=?", (me["id"], fid)
-        ).fetchone()
+    row = db.execute(sql + " WHERE f.deleted=0 AND f.id=?", (fid,)).fetchone()
+    if row:
+        if row["teacher_role"] == "admin":
+            allowed = me["role"] == "admin" or me["id"] == row["student"]
+        else:
+            allowed = bool(can_mod or me["id"] in (row["student"], row["teacher"]))
+        if not allowed:
+            row = None
     check(row, "反馈不存在", 404)
     data = dict(row)
     data["replies"] = [
@@ -1027,14 +1088,22 @@ def delete(pid: ID, request: Request, db: DB, me: User, revision: ID | None = No
 def withdraw_feedback(fid, request, db, me, reply_only):
     with changing(db, request) as events:
         row = db.execute(
-            "SELECT student,teacher,reply_post FROM feedback WHERE id=? AND deleted=0",
+            """SELECT f.student,f.teacher,f.reply_post,t.role AS teacher_role
+               FROM feedback f JOIN users t ON t.id=f.teacher
+               WHERE f.id=? AND f.deleted=0""",
             (fid,),
         ).fetchone()
         check(row, "反馈不存在", 404)
-        check(
-            me["id"] == row["teacher" if reply_only else "student"]
-            or me["perms"]["moderate"]
-        )
+        if row["teacher_role"] == "admin":
+            allowed = me["role"] == "admin" or (
+                not reply_only and me["id"] == row["student"]
+            )
+        else:
+            allowed = (
+                me["id"] == row["teacher" if reply_only else "student"]
+                or me["perms"]["moderate"]
+            )
+        check(allowed)
         ids = []
         if row["reply_post"]:
             # The sender can withdraw their own feedback together with its linked reply.
@@ -1102,6 +1171,8 @@ def moderation_items(
                           ('发送给 ' || t.name) AS audience,f.created,'approved' AS review_status,
                           s.name AS author_name,s.username AS author_username,f.reply_post
                    FROM feedback f JOIN users s ON s.id=f.student JOIN users t ON t.id=f.teacher WHERE f.deleted=0"""
+        if me["role"] != "admin":
+            f_sql += " AND t.role!='admin'"
         f_args = []
         if q_low:
             f_sql += " AND (instr(lower(f.title),?) OR instr(lower(s.name),?) OR instr(lower(s.username),?))"
