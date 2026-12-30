@@ -66,13 +66,11 @@ const THEME_PRESETS = [
     intro: "白昼浦江晴空与入夜华灯初上交相辉映，东方明珠与陆家嘴天际线勾勒出申城墨韵风骨，伴你从容专注前行。",
   },
 ];
-const CAL_EGGS_KEY = "hly_cal_eggs";
 let currentMode = "light";
 let currentTheme = "burgundy";
 let mountainsEnabled = true;
 let moodEnabled = true;
 let glassEnabled = false;
-let calEggsEnabled = true;
 let modeTransitionRunning = false;
 let themeAssetsPreloaded = false;
 let allThemeAssetsPreloaded = false;
@@ -212,30 +210,6 @@ function applyGlass(enabled, opts = {}) {
   }
 }
 
-function getSavedCalEggs() {
-  try {
-    return localStorage.getItem(CAL_EGGS_KEY) !== "off";
-  } catch (e) {}
-  return true;
-}
-
-function applyCalEggs(enabled, opts = {}) {
-  calEggsEnabled = Boolean(enabled);
-  if (opts.persist !== false) {
-    try {
-      if (calEggsEnabled) localStorage.removeItem(CAL_EGGS_KEY);
-      else localStorage.setItem(CAL_EGGS_KEY, "off");
-    } catch (e) {}
-  }
-  updateThemeButtons();
-  if (typeof rerenderCalendarSlot === "function" && $("#calendar-page-root")) {
-    rerenderCalendarSlot(true);
-  }
-  if (opts.notify) {
-    toast(calEggsEnabled ? "已开启日历历史彩蛋" : "已关闭日历历史彩蛋");
-  }
-}
-
 /* 可扩展功能开关注册表（后续新增实验性或个性化开关直接往这里追加即可） */
 const FEATURE_SWITCHES = [
   {
@@ -267,17 +241,6 @@ const FEATURE_SWITCHES = [
     desc: "按北京时间展示二十四节气、校园节点与时段问候",
     get: () => moodEnabled,
     set: (v, o) => applyMood(v, o),
-    def: true,
-    onText: "已开启",
-    offText: "已关闭",
-  },
-  {
-    id: "cal_eggs",
-    action: "toggle-cal-eggs",
-    title: "日历历史彩蛋",
-    desc: "浏览早年校历（如 1927 建校等历史节点）时展示隐藏彩蛋",
-    get: () => calEggsEnabled,
-    set: (v, o) => applyCalEggs(v, o),
     def: true,
     onText: "已开启",
     offText: "已关闭",
@@ -2248,28 +2211,9 @@ function startUsageHeartbeat(section, rev, onBlocked) {
 const CAL_KIND_LABEL = { activity: "活动", exam: "考试", holiday: "放假", meeting: "会议" };
 const CAL_MIN_YEAR = 1927;
 const CAL_MAX_YEAR = Math.max(2035, new Date().getFullYear() + 5);
-const CAL_EASTER_EGGS = {
-  "1927-09-01": { title: "金山中学建校", tag: "百年初心", desc: "1927 年秋，上海市金山中学正式肇基。近百年薪火相传，弦歌不辍。" },
-  "1949-10-01": { title: "开国大典", tag: "岁月如歌", desc: "1949 年 10 月 1 日，中华人民共和国成立，历史翻开崭新篇章。" },
-  "1969-07-20": { title: "人类首次登月", tag: "迈向星海", desc: "阿波罗 11 号踏上月球表面——个人一小步，人类一大步。" },
-  "2000-09-01": { title: "首届内高班开班", tag: "跨越天山", desc: "2000 年秋，全国首批内地新疆高中班开班，天山与东海由此紧密相连。" },
-  "2004-09-01": { title: "金中新疆部启航", tag: "石榴花开", desc: "金山中学承接内地新疆高中班办学使命，一代代学子在这里逐梦远航。" },
-  "2008-08-08": { title: "北京奥运开幕", tag: "同一梦想", desc: "第 29 届夏季奥林匹克运动会在北京鸟巢盛大开幕。" },
-  "2025-09-01": { title: "2025 学年启程", tag: "校园时光", desc: "新学期第一天，愿每一次晨跑与晚自习都照亮远方。" },
-  "2026-09-01": { title: "石榴云新学年", tag: "校园时光", desc: "欢迎来到 2026–2027 学年，石榴云伴你记录每一段成长。" },
-};
-function firstEggDateInMonth(y, m) {
-  const prefix = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-`;
-  const hit = Object.keys(CAL_EASTER_EGGS).find((k) => k.startsWith(prefix));
-  return hit || "";
-}
 function jumpToYearMonth(y, m) {
   const nowD = new Date();
-  if (y === nowD.getFullYear() && m === nowD.getMonth() + 1) {
-    calSelectedDate = todayYmd();
-  } else {
-    calSelectedDate = (calEggsEnabled && firstEggDateInMonth(y, m)) || fmtYmd(y, m, 1);
-  }
+  calSelectedDate = y === nowD.getFullYear() && m === nowD.getMonth() + 1 ? todayYmd() : fmtYmd(y, m, 1);
   switchCalendarMonth(y, m);
 }
 function openCalendarYmModal() {
@@ -2280,25 +2224,15 @@ function openCalendarYmModal() {
     dlg.className = "hly-dialog cal-ym-dialog";
     document.body.appendChild(dlg);
   }
-  const eras = [
-    { id: "recent", label: "近期", from: 2024, to: CAL_MAX_YEAR },
-    { id: "2010s", label: "2010年代", from: 2010, to: 2023 },
-    { id: "2000s", label: "2000年代", from: 2000, to: 2009 },
-    { id: "1990s", label: "1990年代", from: 1990, to: 1999 },
-    { id: "early", label: "早年 (1927-1989)", from: CAL_MIN_YEAR, to: 1989 },
-  ];
   let pickedYear = Math.max(CAL_MIN_YEAR, Math.min(CAL_MAX_YEAR, calViewYear));
-  let activeEra = eras.find((e) => pickedYear >= e.from && pickedYear <= e.to)?.id || "recent";
+  const years = [];
+  for (let y = CAL_MAX_YEAR; y >= CAL_MIN_YEAR; y--) years.push(y);
   const renderYm = () => {
-    const era = eras.find((e) => e.id === activeEra) || eras[0];
-    const years = [];
-    for (let y = era.to; y >= era.from; y--) years.push(y);
     dlg.innerHTML = `<div class="stack" style="gap:12px;">
       <div class="flex" style="justify-content:space-between;align-items:center;">
         <h2 style="margin:0;font-size:17px;">选择年份与月份</h2>
         <button type="button" class="icon-close" data-dlg-close aria-label="关闭">${icon("close")}</button>
       </div>
-      <div class="cal-ym-eras">${eras.map((e) => `<button type="button" class="cal-ym-era-btn${e.id === activeEra ? " active" : ""}" data-ym-era="${e.id}">${esc(e.label)}</button>`).join("")}</div>
       <div class="cal-ym-years">${years.map((y) => `<button type="button" class="cal-ym-year-btn${y === pickedYear ? " active" : ""}" data-ym-year="${y}">${y}</button>`).join("")}</div>
       <div class="cal-ym-months">${CN_MONTH_NAMES.map((mn, i) => `<button type="button" class="cal-ym-month-btn${pickedYear === calViewYear && i + 1 === calViewMonth ? " active" : ""}" data-ym-month="${i + 1}">${i + 1}月</button>`).join("")}</div>
       <div class="flex" style="justify-content:space-between;padding-top:4px;">
@@ -2316,15 +2250,6 @@ function openCalendarYmModal() {
       calSelectedDate = todayYmd();
       switchCalendarMonth(d.getFullYear(), d.getMonth() + 1);
       return dlg.close();
-    }
-    const eraBtn = e.target.closest("[data-ym-era]");
-    if (eraBtn) {
-      activeEra = eraBtn.dataset.ymEra;
-      const era = eras.find((x) => x.id === activeEra);
-      if (era && (pickedYear < era.from || pickedYear > era.to)) {
-        pickedYear = era.id === "early" ? 1927 : era.to;
-      }
-      return renderYm();
     }
     const yrBtn = e.target.closest("[data-ym-year]");
     if (yrBtn) {
@@ -2603,12 +2528,10 @@ function buildMonthCells(y, m, selectedYmd, list, actionName) {
     const lunar = getLunarInfo(cy, cm, cd);
     const hol = CN_HOLIDAYS[ymd];
     const term = CN_TERMS[ymd];
-    const egg = calEggsEnabled ? CAL_EASTER_EGGS[ymd] : null;
     const evs = eventsOnDate(ymd, list);
     const pills = [];
-    if (egg) pills.push(`<span class="cal-pill is-egg">✨ ${esc(egg.title)}</span>`);
-    if (hol?.name && pills.length < 2) pills.push(`<span class="cal-pill is-holiday">★ ${esc(hol.name)}</span>`);
-    else if (term && pills.length < 2) pills.push(`<span class="cal-pill is-term">★ ${esc(term)}</span>`);
+    if (hol?.name) pills.push(`<span class="cal-pill is-holiday">★ ${esc(hol.name)}</span>`);
+    else if (term) pills.push(`<span class="cal-pill is-term">★ ${esc(term)}</span>`);
     for (const ev of evs) {
       if (pills.length >= 2) break;
       const prefix = ev.event_time ? `${ev.event_time} ` : "";
@@ -2661,13 +2584,6 @@ function renderCalendarPageInner() {
   const selLunar = getLunarInfo(sy, sm, sd);
   const selHol = CN_HOLIDAYS[calSelectedDate];
   const selTerm = CN_TERMS[calSelectedDate];
-  const selEgg = calEggsEnabled ? CAL_EASTER_EGGS[calSelectedDate] : null;
-  const eggCardHtml = selEgg
-    ? `<div class="cal-egg-card"><b>✨ ${esc(selEgg.tag)} · ${esc(selEgg.title)}</b><small>${esc(selEgg.desc)}</small></div>`
-    : "";
-  const timeMachineBar = calEggsEnabled && calViewYear < 2000
-    ? `<div class="cal-timemachine-bar"><span>✨ 时光机模式 · 正在浏览 ${calViewYear} 年</span><button type="button" class="link" data-action="cal-today" style="font-size:12px;">回到今天</button></div>`
-    : "";
   const canPub = canPublishCalendar();
   const canAdd = Boolean(me);
   const dayEvents = eventsOnDate(calSelectedDate, calEventsCache);
@@ -2750,7 +2666,6 @@ function renderCalendarPageInner() {
           <button type="button" data-action="cal-next" aria-label="下个月">›</button>
         </div>
       </div>
-      ${timeMachineBar}
       <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="is-wknd">六</span><span class="is-wknd">日</span></div>
       <div class="cal-grid">${buildMonthCells(calViewYear, calViewMonth, calSelectedDate, calEventsCache, "cal-pick")}</div>
     </section>
@@ -2763,7 +2678,6 @@ function renderCalendarPageInner() {
         ${canAdd ? btn("cal-toggle-form", calShowForm ? "收起" : `${icon("plus")}${canPub ? "添加活动" : "添加待办"}`, "soft") : ""}
       </div>
       ${holBanner}
-      ${eggCardHtml}
       ${formHtml}
       <div class="stack" style="gap:8px;">${eventsHtml}</div>
     </section>
@@ -3340,7 +3254,7 @@ function passwordView() {
 }
 
 /* ---------------- ③-b 设置与关于 ---------------- */
-let appVersion = "1.7.9";
+let appVersion = "1.7.10";
 function aboutView() {
   root.innerHTML = `
   <main class="hly-about">
@@ -6749,9 +6663,6 @@ async function action(el) {
   if (key === "toggle-glass") {
     return applyGlass(!glassEnabled, { notify: true, persist: true });
   }
-  if (key === "toggle-cal-eggs") {
-    return applyCalEggs(!calEggsEnabled, { notify: true, persist: true });
-  }
   if (key === "reset-feature-switches") {
     FEATURE_SWITCHES.forEach((s) => s.set(s.def, { notify: false, persist: true }));
     toast("已恢复全部功能开关默认设置");
@@ -7836,9 +7747,6 @@ window.addEventListener("storage", (e) => {
   if (e.key === GLASS_KEY || e.key === null) {
     applyGlass(getSavedGlass(), { persist: false, notify: false });
   }
-  if (e.key === CAL_EGGS_KEY || e.key === null) {
-    applyCalEggs(getSavedCalEggs(), { persist: false, notify: false });
-  }
 });
 
 function initStableViewportLock() {
@@ -7918,7 +7826,6 @@ async function start() {
   applyMountains(getSavedMountains(), { persist: false, notify: false });
   applyMood(getSavedMood(), { persist: false, notify: false });
   applyGlass(getSavedGlass(), { persist: false, notify: false });
-  applyCalEggs(getSavedCalEggs(), { persist: false, notify: false });
   applyModePref(getSavedModePref(), { persist: false, notify: false });
   if (location.protocol !== "file:" && "serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
