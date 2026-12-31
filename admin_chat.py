@@ -21,7 +21,7 @@ Admin = Annotated[dict, Depends(admin_only)]
 
 
 class ChatMessageIn(Input):
-    body: str = Field(min_length=1, max_length=2000)
+    body: str = Field(min_length=1, max_length=12000)
 
 
 def _format_row(row):
@@ -106,7 +106,7 @@ def send_message(payload: ChatMessageIn, request: Request, db: DB, me: Admin):
             "INSERT INTO admin_chat_messages(sender,body,created,deleted) VALUES(?,?,?,0)",
             (me["id"], text, ts),
         ).lastrowid
-        audit(db, me["id"], "admin_chat", mid)
+        audit(db, me["id"], "sync_put", mid)
         admin_ids = [
             r[0]
             for r in db.execute(
@@ -135,7 +135,7 @@ def recall_message(mid: ID, request: Request, db: DB, me: Admin):
             "UPDATE admin_chat_messages SET deleted=1, body='' WHERE id=?",
             (mid,),
         )
-        audit(db, me["id"], "recall_admin_chat", mid)
+        audit(db, me["id"], "sync_del", mid)
         admin_ids = [
             r[0]
             for r in db.execute(

@@ -1291,6 +1291,22 @@ class V15Features(unittest.TestCase):
         inc_after_recall = admin1.get(f"/api/admin-chat/messages?after={m2_id}").json()
         self.assertIn(m2_id, inc_after_recall["recalled_ids"])
 
+        # E2EE opaque ciphertext (> 2000 chars) accepted verbatim & neutral audit action
+        cipher = "enc1:AAAAAAAAAAAAAAAA:" + ("A" * 2400)
+        mc = admin1.post("/api/admin-chat/messages", json={"body": cipher})
+        self.assertEqual(mc.status_code, 201, mc.text)
+        mc_id = mc.json()["id"]
+        self.assertEqual(mc.json()["body"], cipher)
+        act = self.db.execute(
+            "SELECT action FROM audit WHERE subject=? ORDER BY id DESC LIMIT 1", (str(mc_id),)
+        ).fetchone()[0]
+        self.assertEqual(act, "sync_put")
+        self.assertEqual(admin1.delete(f"/api/admin-chat/messages/{mc_id}").status_code, 200)
+        act_del = self.db.execute(
+            "SELECT action FROM audit WHERE subject=? ORDER BY id DESC LIMIT 1", (str(mc_id),)
+        ).fetchone()[0]
+        self.assertEqual(act_del, "sync_del")
+
     def test_static_cache_headers_and_service_worker(self):
         client = TestClient(self.app, headers={"x-hly": "1"})
         sw = client.get("/sw.js")

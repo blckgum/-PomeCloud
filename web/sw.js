@@ -1,4 +1,4 @@
-const CODE_CACHE = "shiliuyun-code-v1.7.10";
+const CODE_CACHE = "shiliuyun-code-v1.7.11";
 const MEDIA_CACHE = "shiliuyun-media-v1";
 
 function isMediaAsset(pathname) {

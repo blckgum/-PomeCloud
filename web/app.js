@@ -3254,7 +3254,7 @@ function passwordView() {
 }
 
 /* ---------------- ③-b 设置与关于 ---------------- */
-let appVersion = "1.7.10";
+let appVersion = "1.7.11";
 function aboutView() {
   root.innerHTML = `
   <main class="hly-about">
@@ -6320,6 +6320,252 @@ let adminChatHasMore = false;
 let adminChatPollTimer = null;
 let adminChatSyncing = false;
 
+/* 管理员群聊端到端加密（E2EE：AES-256-GCM + PBKDF2，密钥永不离开浏览器） */
+const E2EE_PREFIX = "enc1:";
+const E2EE_SESSION_KEY = "hly_chat_pk";
+const E2EE_DEVICE_KEY = "hly_chat_pk_dev";
+const E2EE_SALT = "shiliuyun-chat-e2ee-v1";
+let chatE2eePass = "";
+let chatE2eeKey = null;
+let chatE2eeKeyPromise = null;
+const chatE2eePlainCache = new Map();
+
+function bytesToB64(bytes) {
+  let bin = "";
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i += 0x8000) {
+    bin += String.fromCharCode(...arr.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function readSavedChatPass() {
+  try {
+    return sessionStorage.getItem(E2EE_SESSION_KEY) || localStorage.getItem(E2EE_DEVICE_KEY) || "";
+  } catch (e) {
+    return "";
+  }
+}
+
+async function deriveChatKey(pass) {
+  if (!window.crypto || !window.crypto.subtle) {
+    throw new Error("当前浏览器不支持端到端加密（请使用 HTTPS 访问）");
+  }
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(pass),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
+  return crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: enc.encode(E2EE_SALT),
+      iterations: 210000,
+      hash: "SHA-256",
+    },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+async function unlockChatE2ee(pass, rememberDevice = false) {
+  const clean = String(pass || "").trim();
+  if (!clean) throw new Error("请输入加密口令");
+  const key = await deriveChatKey(clean);
+  chatE2eePass = clean;
+  chatE2eeKey = key;
+  chatE2eePlainCache.clear();
+  try {
+    sessionStorage.setItem(E2EE_SESSION_KEY, clean);
+    if (rememberDevice) localStorage.setItem(E2EE_DEVICE_KEY, clean);
+    else localStorage.removeItem(E2EE_DEVICE_KEY);
+  } catch (e) {}
+  await decryptAllAdminChatMessages();
+  renderAdminChatE2eeBar();
+  renderAdminChatTimeline(false);
+}
+
+function lockChatE2ee() {
+  chatE2eePass = "";
+  chatE2eeKey = null;
+  chatE2eeKeyPromise = null;
+  chatE2eePlainCache.clear();
+  adminChatMessages.forEach((m) => {
+    if (m && typeof m.body === "string" && m.body.startsWith(E2EE_PREFIX)) {
+      m._e2ee = true;
+      m._e2eeState = "locked";
+      m._displayBody = "";
+    }
+  });
+  try {
+    sessionStorage.removeItem(E2EE_SESSION_KEY);
+    localStorage.removeItem(E2EE_DEVICE_KEY);
+  } catch (e) {}
+  renderAdminChatE2eeBar();
+  renderAdminChatTimeline(false);
+  toast("群聊端到端加密已锁定");
+}
+
+async function ensureChatE2eeFromStorage() {
+  if (chatE2eeKey) return true;
+  const saved = readSavedChatPass();
+  if (!saved) return false;
+  if (!chatE2eeKeyPromise) {
+    chatE2eeKeyPromise = deriveChatKey(saved)
+      .then((key) => {
+        chatE2eePass = saved;
+        chatE2eeKey = key;
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        chatE2eeKeyPromise = null;
+      });
+  }
+  return chatE2eeKeyPromise;
+}
+
+async function encryptChatBody(plain) {
+  if (!chatE2eeKey) throw new Error("请先输入加密口令解锁后再发送");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const pt = new TextEncoder().encode(String(plain));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, chatE2eeKey, pt);
+  return `${E2EE_PREFIX}${bytesToB64(iv)}:${bytesToB64(new Uint8Array(ct))}`;
+}
+
+async function decryptChatMessageObj(m) {
+  if (!m || m.deleted || typeof m.body !== "string") return m;
+  if (!m.body.startsWith(E2EE_PREFIX)) {
+    m._e2ee = false;
+    m._e2eeState = "plain";
+    m._displayBody = m.body;
+    return m;
+  }
+  m._e2ee = true;
+  if (!chatE2eeKey) {
+    m._e2eeState = "locked";
+    m._displayBody = "";
+    return m;
+  }
+  const cacheKey = `${m.id}:${m.body.length}:${m.body.slice(-12)}`;
+  if (chatE2eePlainCache.has(cacheKey)) {
+    m._e2eeState = "ok";
+    m._displayBody = chatE2eePlainCache.get(cacheKey);
+    return m;
+  }
+  try {
+    const rest = m.body.slice(E2EE_PREFIX.length);
+    const sep = rest.indexOf(":");
+    if (sep <= 0) throw new Error("bad format");
+    const iv = b64ToBytes(rest.slice(0, sep));
+    const ct = b64ToBytes(rest.slice(sep + 1));
+    const buf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, chatE2eeKey, ct);
+    const plain = new TextDecoder().decode(buf);
+    chatE2eePlainCache.set(cacheKey, plain);
+    m._e2eeState = "ok";
+    m._displayBody = plain;
+  } catch (e) {
+    m._e2eeState = "wrong_key";
+    m._displayBody = "";
+  }
+  return m;
+}
+
+async function decryptAllAdminChatMessages() {
+  await Promise.all(adminChatMessages.map((m) => decryptChatMessageObj(m)));
+}
+
+function renderAdminChatE2eeBar() {
+  const bar = $("#chat-e2ee-bar");
+  const headBtn = $("#chat-e2ee-toggle");
+  const unlocked = Boolean(chatE2eeKey);
+  if (headBtn) {
+    headBtn.textContent = unlocked ? "锁定" : "解锁";
+    headBtn.dataset.action = unlocked ? "chat-e2ee-lock" : "chat-e2ee-unlock";
+  }
+  if (!bar) return;
+  bar.className = `chat-e2ee-bar ${unlocked ? "is-unlocked" : "is-locked"}`;
+  if (unlocked) {
+    bar.innerHTML = `<span>已启用端到端加密 · 服务器仅保存密文，口令不会离开本机</span>
+      <div class="chat-e2ee-actions">
+        <button type="button" class="link" data-action="chat-e2ee-unlock" style="font-size:12px;">切换口令</button>
+        <button type="button" class="link" data-action="chat-e2ee-lock" style="font-size:12px;">锁定</button>
+      </div>`;
+  } else {
+    bar.innerHTML = `<span>端到端加密已锁定 · 服务器仅存密文，输入口令后本地解密查看</span>
+      <div class="chat-e2ee-actions">
+        <button type="button" class="soft" data-action="chat-e2ee-unlock" style="padding:4px 10px;font-size:12px;">输入口令解锁</button>
+      </div>`;
+  }
+}
+
+function openChatE2eeModal() {
+  let dlg = $("#chat-e2ee-dialog");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "chat-e2ee-dialog";
+    dlg.className = "hly-dialog cal-ym-dialog";
+    document.body.appendChild(dlg);
+  }
+  let remember = false;
+  try {
+    remember = Boolean(localStorage.getItem(E2EE_DEVICE_KEY));
+  } catch (e) {}
+  dlg.innerHTML = `<form id="chat-e2ee-form" class="stack" style="gap:12px;">
+    <div class="flex" style="justify-content:space-between;align-items:center;">
+      <h2 style="margin:0;font-size:17px;">群聊端到端加密口令</h2>
+      <button type="button" class="icon-close" data-dlg-close aria-label="关闭">${icon("close")}</button>
+    </div>
+    <p class="muted" style="margin:0;font-size:13px;line-height:1.5;">
+      口令仅用于本机 AES-256-GCM 加解密，<b>不会发送给服务器</b>。忘记口令将无法解密历史密文消息。
+    </p>
+    <label>加密口令<input type="password" name="passphrase" autocomplete="off" required placeholder="输入你与同伴约定的加密口令"></label>
+    <label class="check-row"><input type="checkbox" name="remember" ${remember ? "checked" : ""}><span>记住在当前设备（随时可点「锁定」清除）</span></label>
+    <div class="flex" style="justify-content:flex-end;gap:8px;">
+      <button type="button" class="link" data-dlg-close>取消</button>
+      <button type="submit" class="primary">解锁</button>
+    </div>
+  </form>`;
+  dlg.onclick = (e) => {
+    if (e.target === dlg || e.target.closest("[data-dlg-close]")) dlg.close();
+  };
+  const f = dlg.querySelector("#chat-e2ee-form");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const pass = f.elements.passphrase.value;
+    const rem = Boolean(f.elements.remember.checked);
+    const sub = f.querySelector('button[type="submit"]');
+    if (sub) { sub.disabled = true; sub.textContent = "派生密钥…"; }
+    try {
+      await unlockChatE2ee(pass, rem);
+      dlg.close();
+      toast("已解锁端到端加密");
+    } catch (err) {
+      toast(err.message || "解锁失败", true);
+    } finally {
+      if (sub) { sub.disabled = false; sub.textContent = "解锁"; }
+    }
+  };
+  if (typeof dlg.showModal === "function") {
+    if (!dlg.open) dlg.showModal();
+  } else {
+    dlg.setAttribute("open", "");
+  }
+  setTimeout(() => f.elements.passphrase?.focus(), 60);
+}
+
 function stopAdminChatPoll() {
   if (adminChatPollTimer) {
     clearInterval(adminChatPollTimer);
@@ -6352,6 +6598,16 @@ function renderAdminChatTimeline(scrollToBottom = false) {
         return;
       }
       const isSelf = m.sender === me.id;
+      const e2eeState = m._e2eeState || (typeof m.body === "string" && m.body.startsWith(E2EE_PREFIX) ? "locked" : "plain");
+      let bubbleHtml = "";
+      if (e2eeState === "locked") {
+        bubbleHtml = `<div class="chat-bubble is-locked">加密消息（输入口令后可见）</div>`;
+      } else if (e2eeState === "wrong_key") {
+        bubbleHtml = `<div class="chat-bubble is-locked">口令不匹配，无法解密此条消息</div>`;
+      } else {
+        const text = m._displayBody !== undefined ? m._displayBody : m.body;
+        bubbleHtml = `<div class="chat-bubble"${m._e2ee ? ' title="端到端加密消息"' : ""}>${esc(text)}</div>`;
+      }
       parts.push(`<div class="chat-row ${isSelf ? "is-self" : "is-other"}" data-chat-id="${m.id}">
         <span class="chat-avatar" title="${esc(m.sender_name)}">${safeInitial(m.sender_name)}</span>
         <div class="chat-col">
@@ -6360,7 +6616,7 @@ function renderAdminChatTimeline(scrollToBottom = false) {
             <span>${esc(date(m.created).slice(6))}</span>
           </div>
           <div class="chat-bubble-wrap">
-            <div class="chat-bubble">${esc(m.body)}</div>
+            ${bubbleHtml}
             ${isSelf ? `<button type="button" class="chat-recall-btn" data-action="chat-recall:${m.id}" aria-label="撤回消息">撤回</button>` : ""}
           </div>
         </div>
@@ -6415,7 +6671,10 @@ async function syncAdminChatLatest(forceScroll = false) {
       });
     }
     renderAdminChatHeaderMeta();
-    if (changed) renderAdminChatTimeline(forceScroll);
+    if (changed) {
+      await decryptAllAdminChatMessages();
+      renderAdminChatTimeline(forceScroll);
+    }
   } finally {
     adminChatSyncing = false;
   }
@@ -6432,6 +6691,7 @@ async function loadOlderAdminChat() {
   const prepended = (res.messages || []).filter((m) => !existing.has(m.id));
   adminChatMessages = [...prepended, ...adminChatMessages];
   adminChatHasMore = Boolean(res.has_more);
+  await decryptAllAdminChatMessages();
   renderAdminChatTimeline(false);
   if (box) box.scrollTop = Math.max(0, box.scrollHeight - prevH);
 }
@@ -6453,9 +6713,11 @@ async function adminChatView(rev) {
       </div>
       <div class="chat-members-pills" id="chat-members-pills"></div>
       <div class="flex" style="gap:6px;">
+        <button type="button" class="soft" id="chat-e2ee-toggle" data-action="chat-e2ee-unlock">解锁</button>
         ${btn("chat-refresh", `${icon("refresh")}<span>刷新</span>`, "soft")}
       </div>
     </div>
+    <div class="chat-e2ee-bar is-locked" id="chat-e2ee-bar"></div>
     <div class="chat-timeline" id="chat-timeline" aria-live="polite">
       ${skeletonRows(4)}
     </div>
@@ -6465,12 +6727,15 @@ async function adminChatView(rev) {
     </form>
   </section>`;
   shell("admin-chat", body, { title: "管理员群聊", back: "home" });
+  await ensureChatE2eeFromStorage();
+  renderAdminChatE2eeBar();
 
   const data = await api("admin-chat/messages?limit=50");
   if (rev !== revision || currentRoute !== "admin-chat") return;
   adminChatMessages = data.messages || [];
   adminChatMembers = data.members || [];
   adminChatHasMore = Boolean(data.has_more);
+  await decryptAllAdminChatMessages();
   renderAdminChatHeaderMeta();
   renderAdminChatTimeline(true);
 
@@ -6669,6 +6934,8 @@ async function action(el) {
     return;
   }
   if (key === "chat-older") return loadOlderAdminChat();
+  if (key === "chat-e2ee-unlock") return openChatE2eeModal();
+  if (key === "chat-e2ee-lock") return lockChatE2ee();
   if (key === "chat-refresh") {
     await syncAdminChatLatest(true);
     toast("群聊已刷新");
@@ -7241,12 +7508,19 @@ async function submit(form, opts = {}) {
   if (form.id === "admin-chat-form") {
     const text = String(data.body || "").trim();
     if (!text) return;
-    const msg = await api("admin-chat/messages", { body: text });
+    if (!chatE2eeKey) {
+      openChatE2eeModal();
+      toast("请先输入加密口令解锁后再发送", true);
+      return;
+    }
+    const cipherBody = await encryptChatBody(text);
+    const msg = await api("admin-chat/messages", { body: cipherBody });
     if (form.elements.body) {
       form.elements.body.value = "";
       form.elements.body.focus({ preventScroll: true });
     }
     if (msg && msg.id && !adminChatMessages.some((m) => m.id === msg.id)) {
+      await decryptChatMessageObj(msg);
       adminChatMessages.push(msg);
     }
     renderAdminChatTimeline(true);
