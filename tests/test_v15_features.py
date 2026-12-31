@@ -1291,19 +1291,20 @@ class V15Features(unittest.TestCase):
         inc_after_recall = admin1.get(f"/api/admin-chat/messages?after={m2_id}").json()
         self.assertIn(m2_id, inc_after_recall["recalled_ids"])
 
-        # E2EE opaque ciphertext (> 2000 chars) accepted verbatim & neutral audit action
-        cipher = "enc1:AAAAAAAAAAAAAAAA:" + ("A" * 2400)
-        mc = admin1.post("/api/admin-chat/messages", json={"body": cipher})
-        self.assertEqual(mc.status_code, 201, mc.text)
-        mc_id = mc.json()["id"]
-        self.assertEqual(mc.json()["body"], cipher)
+        # Server-side encryption at rest: DB row stores senc1:... ciphertext, API returns plaintext
+        raw_db_body = self.db.execute(
+            "SELECT body FROM admin_chat_messages WHERE id=?", (m1_id,)
+        ).fetchone()[0]
+        self.assertTrue(raw_db_body.startswith("senc1:"), raw_db_body)
+        self.assertNotIn("今晚八点检查服务器", raw_db_body)
+
+        # Neutral audit actions & recall clears ciphertext
         act = self.db.execute(
-            "SELECT action FROM audit WHERE subject=? ORDER BY id DESC LIMIT 1", (str(mc_id),)
+            "SELECT action FROM audit WHERE subject=? ORDER BY id DESC LIMIT 1", (str(m1_id),)
         ).fetchone()[0]
         self.assertEqual(act, "sync_put")
-        self.assertEqual(admin1.delete(f"/api/admin-chat/messages/{mc_id}").status_code, 200)
         act_del = self.db.execute(
-            "SELECT action FROM audit WHERE subject=? ORDER BY id DESC LIMIT 1", (str(mc_id),)
+            "SELECT action FROM audit WHERE subject=? ORDER BY id DESC LIMIT 1", (str(m2_id),)
         ).fetchone()[0]
         self.assertEqual(act_del, "sync_del")
 

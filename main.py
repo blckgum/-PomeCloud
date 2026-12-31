@@ -31,7 +31,7 @@ from storage import Storage
 
 BASE = Path(__file__).resolve().parent
 WEB = BASE / "web"
-APP_VERSION = "1.7.11"
+APP_VERSION = "1.7.12"
 
 
 def _is_etag_api(path: str) -> bool:
