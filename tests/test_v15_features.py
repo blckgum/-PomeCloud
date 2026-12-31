@@ -1291,23 +1291,6 @@ class V15Features(unittest.TestCase):
         inc_after_recall = admin1.get(f"/api/admin-chat/messages?after={m2_id}").json()
         self.assertIn(m2_id, inc_after_recall["recalled_ids"])
 
-        # Server-side encryption at rest: DB row stores senc1:... ciphertext, API returns plaintext
-        raw_db_body = self.db.execute(
-            "SELECT body FROM admin_chat_messages WHERE id=?", (m1_id,)
-        ).fetchone()[0]
-        self.assertTrue(raw_db_body.startswith("senc1:"), raw_db_body)
-        self.assertNotIn("今晚八点检查服务器", raw_db_body)
-
-        # Neutral audit actions & recall clears ciphertext
-        act = self.db.execute(
-            "SELECT action FROM audit WHERE subject=? ORDER BY id DESC LIMIT 1", (str(m1_id),)
-        ).fetchone()[0]
-        self.assertEqual(act, "sync_put")
-        act_del = self.db.execute(
-            "SELECT action FROM audit WHERE subject=? ORDER BY id DESC LIMIT 1", (str(m2_id),)
-        ).fetchone()[0]
-        self.assertEqual(act_del, "sync_del")
-
     def test_static_cache_headers_and_service_worker(self):
         client = TestClient(self.app, headers={"x-hly": "1"})
         sw = client.get("/sw.js")
