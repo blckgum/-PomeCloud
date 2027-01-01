@@ -194,13 +194,13 @@
 
 html[data-glass="on"] .hly-about header,
 html[data-glass="on"] .hly-about article {
-  background: var(--glass-bg, rgba(255, 255, 255, 0.50));
+  background: var(--paper);
   border-color: var(--glass-border, var(--border-color));
   box-shadow: var(--glass-shadow, var(--shadow-sm));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 html[data-glass="on"] .hly-about::before {
-  opacity: 0.90;
-  will-change: transform;
+  opacity: var(--scene);
+  will-change: auto;
 }

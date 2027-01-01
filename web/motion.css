@@ -1,0 +1,34 @@
+@keyframes capsule {
+  from { transform: translate(var(--from-x),var(--from-y)) }
+  to { transform: translate(0,0) }
+}
+@keyframes appear {
+  from { transform: scale(.975); opacity: 0 }
+}
+@keyframes day {
+  from { transform: scale(.91); opacity: .6 }
+}
+@keyframes scene {
+  from { opacity: .15 }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduce"]) .slide-lens.active::before {
+    animation: capsule 215ms cubic-bezier(.2,.78,.24,1);
+  }
+  dialog[open] { animation: appear 220ms ease-out }
+  [role="menu"] { animation: appear 165ms ease-out }
+  .cal-cell.is-selected .cal-day-wrap { animation: day 165ms ease-out }
+  .switch-thumb { transition: transform 205ms cubic-bezier(.22,.95,.42,1.18),background-color 150ms }
+  button:not(:disabled):active { transform: scale(.98); transition: transform 95ms ease-out }
+  button { transition: transform 105ms ease-out }
+  input[placeholder^="搜索"] { transition: width 180ms ease-out,box-shadow 160ms }
+  .changing-theme :is(.shell,.login-shell,.card,.topbar,.sidebar,.bottom-nav,.login-card,.hero-banner,.metric-card,.quick-tile,button) {
+    transition: background-color 300ms, color 220ms, border-color 300ms;
+  }
+  .changing-theme :is(.shell,.login-shell,.sheet)::before { animation: scene 300ms ease-out }
+}
+[data-motion="reduce"] *, [data-motion="reduce"] *::before, [data-motion="reduce"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

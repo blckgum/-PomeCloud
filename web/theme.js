@@ -16,7 +16,7 @@
   var theme = "burgundy";
   var mountains = "on";
   var mood = "on";
-  var glass = "off";
+  var glass = "on";
   try {
     var savedMode = localStorage.getItem(modeKey);
     if (savedMode === "dark") mode = "dark";
@@ -27,7 +27,11 @@
     var savedMood = localStorage.getItem(moodKey);
     if (savedMood === "off") mood = "off";
     var savedGlass = localStorage.getItem(glassKey);
-    if (savedGlass === "on") glass = "on";
+    if (savedGlass === "off") glass = "off";
+    for (var key of ["motion", "transparency"]) {
+      if (localStorage.getItem("hly_" + key) === "reduce")
+        document.documentElement.dataset[key] = "reduce";
+    }
   } catch (e) {}
   var root = document.documentElement;
   root.setAttribute("data-mode", mode);

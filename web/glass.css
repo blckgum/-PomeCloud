@@ -1,0 +1,161 @@
+/* The scenic layer spans the rail and workspace. Keep scrolling surfaces unfiltered. */
+@media screen {
+  [data-glass="on"] :is(.shell,.login-shell) {
+    background: radial-gradient(ellipse at 4% 0%, rgba(var(--accent),.14), transparent 48%),
+      radial-gradient(ellipse at 92% 16%, rgba(var(--glint),.13), transparent 40%), var(--bg-canvas);
+  }
+  [data-glass="on"] .sheet::before { display: none }
+  html[data-glass="on"][data-mountains="on"] :is(.shell,.login-shell)::before {
+    content: "";
+    position: fixed;
+    inset: auto 0 0;
+    height: clamp(235px, 39vw, 72vh);
+    transform: none;
+    will-change: auto;
+    background: var(--mountain-img) center bottom / cover no-repeat;
+    -webkit-mask-image: linear-gradient(transparent, black 51%);
+    mask-image: linear-gradient(transparent, black 51%);
+    opacity: var(--scene);
+    pointer-events: none;
+  }
+  [data-glass="on"] :is(.card,.chat-shell,.answer-progress,.net-bar,#pdf-preview,.wp-index-card) {
+    background: var(--paper);
+    border-color: var(--glass-border);
+    box-shadow: inset 0 1px var(--glass-highlight), 0 4px 16px rgba(var(--shade),.065);
+  }
+  [data-glass="on"] :is(.sidebar,.bottom-nav,.topbar,.login-card,.hero-banner,.wp-hero,.weather-card,
+    .metric-card,.quick-tile,.countdown,.timetable-controls,dialog.hly-dialog,dialog.confirm-dialog) {
+    background: var(--pane);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--glass-radius);
+    box-shadow: var(--glass-shadow);
+  }
+  /* The mask cuts out the centre, so the glint never washes over labels. */
+  @supports (mask-composite: exclude) {
+    [data-glass="on"] :is(.topbar,.bottom-nav,.login-card,.hero-banner)::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      padding: 1px;
+      border-radius: inherit;
+      pointer-events: none;
+      background: linear-gradient(132deg,var(--glass-highlight),transparent 28%,
+        var(--glass-edge-light) 53%,transparent 70%,var(--glass-highlight));
+      mask: linear-gradient(black,black) content-box,linear-gradient(black,black);
+      mask-composite: exclude;
+    }
+  }
+  [data-glass="on"] .sidebar {
+    top: 10px;
+    margin: 10px 0 10px 10px;
+    height: calc(100vh - 20px);
+    height: calc(100dvh - 20px);
+    border-radius: 29px;
+    background: linear-gradient(155deg,rgba(var(--surface),.44),transparent 80%), var(--pane);
+  }
+  [data-glass="on"] .topbar {
+    margin: 10px 16px 4px;
+    top: 8px;
+    padding-inline: 16px;
+    border-radius: 28px;
+  }
+  [data-glass="on"] :is(.topbar,.bottom-nav,dialog.hly-dialog,dialog.confirm-dialog) {
+    background: var(--reflection),rgba(var(--glass-tint),.84);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  }
+  [data-glass="on"] :is(dialog.hly-dialog,dialog.confirm-dialog) {
+    background: var(--reflection),var(--paper);
+    box-shadow: var(--glass-shadow),0 24px 70px rgba(var(--shade),.22);
+  }
+  [data-glass="on"] .bottom-nav {
+    left: max(10px,env(safe-area-inset-left));
+    right: max(10px,env(safe-area-inset-right));
+    bottom: max(10px,env(safe-area-inset-bottom));
+    padding: 6px;
+    border-radius: 32px;
+  }
+  [data-glass="on"] :is(.nav-btn,.bnav-btn) {
+    position: relative;
+    isolation: isolate;
+    color: var(--text-primary);
+    border-radius: 999px;
+  }
+  [data-glass="on"] :is(.nav-btn,.bnav-btn).active {
+    background: none;
+    color: var(--primary-on-container);
+    font-weight: 700;
+  }
+  [data-glass="on"] :is(.nav-btn,.bnav-btn).active::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--reflection),linear-gradient(165deg,rgba(var(--accent),.12),rgba(var(--accent),.29));
+    box-shadow: var(--lens);
+  }
+  [data-glass="on"] :is(.profile-pill,.mode-btn,.sidebar-profile,.hero-advice-box,.mode-segmented,.daily-seg,
+    .login-weather-strip,.hero-weather-rail,.cal-nav,.theme-desc-box,.tabs,.topbar-date-btn) {
+    background: var(--reflection),rgba(var(--surface),.58);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px var(--glass-highlight),0 2px 6px rgba(var(--shade),.06);
+  }
+  [data-glass="on"] :is(.hero-weather-rail,.login-weather-strip) {
+    background: var(--reflection),rgba(var(--glass-tint),var(--glass-opacity));
+    box-shadow: var(--lens);
+  }
+  /* No nested backdrop reads inside the dock, toolbar or modal. */
+  .has-lens[data-glass="on"] .sidebar .nav-btn.active::before,
+  .has-lens[data-glass="on"] :is(.hero-weather-rail,.login-weather-strip) {
+    backdrop-filter: url("#pome-lens") blur(2px) saturate(var(--glass-saturation));
+  }
+  [data-glass="on"] .login-card { border-radius: 32px }
+  [data-glass="on"] .login-form-side { background: var(--paper) }
+  [data-glass="on"] .login-brand-side {
+    background: linear-gradient(145deg,rgba(var(--accent),.12), transparent 80%);
+    border-color: var(--glass-border);
+  }
+  [data-glass="on"] .login-campus-bg { opacity: .65 }
+  [data-glass="on"] :is(.hero-banner,.wp-hero,.weather-card) {
+    background: linear-gradient(115deg,rgba(var(--accent),.13),transparent 64%),var(--pane);
+  }
+  [data-glass="on"] :is(.metric-card,.quick-tile) {
+    border-radius: 19px;
+    background: var(--reflection),rgba(var(--surface),.81);
+  }
+  [data-glass="on"] :is(.metric-card,.quick-tile):hover { border-color: var(--primary-border) }
+  [data-glass="on"] :is(.mode-seg-btn.active,.daily-seg button.active,.cal-ym-month-btn.active,.cal-ym-year-btn.active,.tabs button.active,.choice-pill.is-checked,
+     .switch-thumb,.sidebar-fab,.lightbox-close,.cal-cell.is-selected .cal-day-wrap,.cal-cell.is-today .cal-day-wrap,
+     .primary,.timetable-controls [aria-pressed="true"]) {
+    background-image: var(--reflection);
+    box-shadow: var(--lens);
+  }
+  [data-glass="on"] .switch-track { box-shadow: inset 0 2px 4px rgba(var(--shade),.22) }
+  [data-glass="on"] :is(select,input[type="date"],input[type="datetime-local"],input[placeholder^="搜索"]) {
+    background-color: var(--paper);
+    border-color: var(--primary-border);
+    box-shadow: inset 0 2px 4px rgba(var(--shade),.07),0 1px var(--glass-highlight);
+  }
+  [data-glass="on"] select option { background: var(--bg-surface); color: var(--text-primary) }
+  [data-glass="on"] input[placeholder^="搜索"] { border-radius: 22px; width: min(96%, 460px) }
+  [data-glass="on"] input[placeholder^="搜索"]:focus { width: 100%; outline: 2px solid var(--primary) }
+  html[data-glass="on"][data-transparency="reduce"] :is(.shell,.login-shell) *,
+  html[data-glass="on"][data-transparency="reduce"] .nav-btn.active::before,
+  html[data-glass="on"][data-transparency="reduce"] dialog {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  html[data-glass="on"][data-transparency="reduce"] :is(.topbar,.bottom-nav,.metric-card,.quick-tile,.hero-weather-rail,.login-weather-strip) {
+    background: var(--bg-surface);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    [data-glass="on"] :is(.topbar,.bottom-nav) { background: var(--paper) }
+  }
+}
+@media screen and (max-width: 599px) {
+  [data-glass="on"] .topbar { margin: 6px 8px 0; padding-inline: 10px; top: 4px }
+  html[data-glass="on"] { scroll-padding-bottom: calc(90px + env(safe-area-inset-bottom)) }
+  [data-glass="on"] .workspace { padding-bottom: calc(88px + env(safe-area-inset-bottom)) }
+  [data-glass="on"] .login-card { border-radius: 24px }
+}

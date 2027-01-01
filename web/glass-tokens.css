@@ -1,0 +1,46 @@
+:root {
+  --glass-tint: var(--day);
+  --glass-opacity: var(--density);
+  --glass-blur: 11px;
+  --glass-saturation: 138%;
+  --glass-refraction: 10;
+  --glass-highlight: rgba(255,255,255,.91);
+  --glass-edge-light: rgba(var(--glint),.6);
+  --glass-border: rgba(255,255,255,.78);
+  --glass-radius: 24px;
+  --shade: var(--ink);
+  --sheen: .38;
+  --scene: .84;
+  --surface: 255,255,255;
+  --glass-shadow: inset 1px 1px 0 var(--glass-highlight),
+    inset -1px -1px 1px var(--glass-edge-light),
+    inset 0 -2px 5px rgba(var(--ink),.055),
+    0 2px 4px rgba(var(--shade),.05), 0 10px 28px rgba(var(--shade),.09);
+  --reflection: linear-gradient(122deg, rgba(255,255,255,var(--sheen)), transparent 38%,
+    transparent 74%, rgba(var(--glint),.09));
+  --pane: var(--reflection), rgba(var(--glass-tint),var(--glass-opacity));
+  --paper: rgba(var(--surface),.92);
+  --lens: inset 0 1px 1px var(--glass-highlight), inset 1px 0 1px var(--glass-edge-light),
+    inset 0 -2px 3px rgba(var(--ink),.13), 0 0 0 1px rgba(var(--accent),.16),
+    0 3px 8px rgba(var(--shade),.12);
+}
+:root[data-mode="dark"] {
+  --glass-tint: var(--night);
+  --glass-opacity: calc(var(--density) + .13);
+  --glass-saturation: 116%;
+  --glass-highlight: rgba(var(--glint),.26);
+  --glass-edge-light: rgba(var(--glint),.09);
+  --glass-border: rgba(var(--glint),.14);
+  --shade: 0,0,0;
+  --sheen: .075;
+  --scene: .67;
+  --surface: var(--night);
+}
+:root[data-transparency="reduce"] {
+  --glass-opacity: .98;
+  --glass-blur: 0px;
+  --glass-refraction: 0;
+  --surface: var(--glass-tint);
+  --paper: var(--bg-surface);
+  --scene: .3;
+}

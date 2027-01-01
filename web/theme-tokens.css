@@ -1,0 +1,26 @@
+/* RGB channels keep alpha composable on older Android WebViews.
+   The existing palettes provide the matching foreground and action colors. */
+:root, [data-theme="burgundy"] {
+  --day: 255,246,244; --night: 39,24,32; --ink: 81,29,44;
+  --accent: 203,64,85; --glint: 255,224,208; --density: .59;
+}
+[data-theme="tianshan"] {
+  --day: 237,249,255; --night: 16,34,53; --ink: 12,60,100;
+  --accent: 25,137,207; --glint: 183,244,255; --density: .53;
+}
+[data-theme="ink"] {
+  --day: 248,244,255; --night: 34,26,53; --ink: 63,39,103;
+  --accent: 139,94,212; --glint: 251,215,255; --density: .57;
+}
+[data-theme="amber"] {
+  --day: 255,249,231; --night: 45,33,22; --ink: 99,58,13;
+  --accent: 199,119,17; --glint: 255,230,155; --density: .62;
+}
+[data-theme="pine"] {
+  --day: 240,253,244; --night: 17,38,33; --ink: 15,73,55;
+  --accent: 28,151,105; --glint: 207,255,213; --density: .56;
+}
+[data-theme="modu"] {
+  --day: 242,246,255; --night: 20,25,46; --ink: 31,42,83;
+  --accent: 83,112,193; --glint: 198,216,255; --density: .64;
+}

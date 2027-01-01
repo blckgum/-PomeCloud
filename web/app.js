@@ -71,38 +71,6 @@ let currentTheme = "burgundy";
 let mountainsEnabled = true;
 let moodEnabled = true;
 let glassEnabled = false;
-let modeTransitionRunning = false;
-let themeAssetsPreloaded = false;
-let allThemeAssetsPreloaded = false;
-const preloadedAssetSet = new Set();
-
-function preloadUrls(urls) {
-  urls.forEach((src) => {
-    if (preloadedAssetSet.has(src)) return;
-    preloadedAssetSet.add(src);
-    const img = new Image();
-    img.decoding = "async";
-    img.src = src;
-    if (typeof img.decode === "function") img.decode().catch(() => {});
-  });
-}
-
-function themeAssetPair(themeId) {
-  const map = {
-    burgundy: ["/static/mountains-light.png?v=bg1", "/static/mountains-dark.png?v=bg2"],
-    tianshan: ["/static/theme-sayram-light.webp?v=bg1", "/static/theme-sayram-dark.webp?v=bg1"],
-    ink: ["/static/theme-lavender-light.webp?v=bg1", "/static/theme-lavender-dark.webp?v=bg1"],
-    amber: ["/static/theme-poplar-light.webp?v=bg1", "/static/theme-poplar-dark.webp?v=bg1"],
-    pine: ["/static/theme-grassland-light.webp?v=bg1", "/static/theme-grassland-dark.webp?v=bg1"],
-    modu: ["/static/theme-modu-light.webp?v=bg1", "/static/theme-modu-dark.webp?v=bg1"],
-  };
-  return map[themeId] || map.burgundy;
-}
-
-function preloadThemeAssets() {
-  // 按需加载：取消首屏全量背景预拉，避免抢占首屏连接池与带宽
-}
-
 // HarmonyOS 3.0.0 WebView 不支持 CSS :has()，用轻量类名同步点选高亮状态
 function syncChoicePills(scope = document) {
   scope.querySelectorAll(".choice-pill").forEach((pill) => {
@@ -135,9 +103,8 @@ function getSavedMountains() {
 function applyTheme(themeId, opts = {}) {
   const preset =
     THEME_PRESETS.find((t) => t.id === themeId) || THEME_PRESETS[0];
+  if (opts.notify && currentTheme !== preset.id) pomeMotion.theme();
   currentTheme = preset.id;
-  const pair = themeAssetPair(preset.id);
-  preloadUrls([currentMode === "dark" ? pair[1] : pair[0]]);
   document.documentElement.setAttribute("data-theme", preset.id);
   if (opts.persist !== false) {
     try {
@@ -163,7 +130,7 @@ function applyMountains(enabled, opts = {}) {
     } catch (e) {}
   }
   updateThemeButtons();
-  if (opts.notify) toast(mountainsEnabled ? "已开启底部新疆风景装饰" : "已隐藏底部新疆风景装饰");
+  if (opts.notify) toast(mountainsEnabled ? "已开启主题风景" : "已隐藏主题风景");
 }
 
 function getSavedMood() {
@@ -190,9 +157,9 @@ function applyMood(enabled, opts = {}) {
 
 function getSavedGlass() {
   try {
-    return localStorage.getItem(GLASS_KEY) === "on";
+    return localStorage.getItem(GLASS_KEY) !== "off";
   } catch (e) {}
-  return false;
+  return true;
 }
 
 function applyGlass(enabled, opts = {}) {
@@ -201,22 +168,36 @@ function applyGlass(enabled, opts = {}) {
   if (opts.persist !== false) {
     try {
       if (glassEnabled) localStorage.setItem(GLASS_KEY, "on");
-      else localStorage.removeItem(GLASS_KEY);
+      else localStorage.setItem(GLASS_KEY, "off");
     } catch (e) {}
   }
   updateThemeButtons();
   if (opts.notify) {
-    toast(glassEnabled ? "已开启毛玻璃半透明窗口" : "已恢复实心不透明窗口");
+    toast(glassEnabled ? "已开启液态玻璃" : "已恢复实心不透明窗口");
   }
 }
 
 /* 可扩展功能开关注册表（后续新增实验性或个性化开关直接往这里追加即可） */
+function reductionSwitch(id, title, desc) {
+  return {
+    id, title, desc, action: "toggle-" + id, def: false,
+    onText: "已开启", offText: "已关闭",
+    get: () => document.documentElement.dataset[id] === "reduce",
+    set(enabled, opts = {}) {
+      document.documentElement.dataset[id] = enabled ? "reduce" : "normal";
+      if (opts.persist !== false) {
+        try { localStorage.setItem("hly_" + id, enabled ? "reduce" : "normal"); } catch {}
+      }
+      updateThemeButtons();
+    },
+  };
+}
 const FEATURE_SWITCHES = [
   {
     id: "mountains",
     action: "toggle-mountains",
-    title: "底部新疆风景装饰",
-    desc: "在全站页面底部展示淡淡的新疆风景",
+    title: "主题风景",
+    desc: "随主题显示山川、湖泊或城市风景",
     get: () => mountainsEnabled,
     set: (v, o) => applyMountains(v, o),
     def: true,
@@ -226,14 +207,16 @@ const FEATURE_SWITCHES = [
   {
     id: "glass",
     action: "toggle-glass",
-    title: "毛玻璃半透明窗口",
-    desc: "将卡片、侧栏与弹窗设为半透明质感，让底部风景自然透出",
+    title: "液态玻璃",
+    desc: "为导航、天气与操作控件添加曲面高光和轻微折射",
     get: () => glassEnabled,
     set: (v, o) => applyGlass(v, o),
-    def: false,
+    def: true,
     onText: "已开启",
     offText: "已关闭",
   },
+  reductionSwitch("transparency", "减少透明度", "加深面板底色，停用背景模糊和折射"),
+  reductionSwitch("motion", "减少动态效果", "关闭过渡动画，系统减弱动态设置始终优先"),
   {
     id: "mood",
     action: "toggle-mood",
@@ -539,17 +522,6 @@ function getSavedModePref() {
   return "light";
 }
 
-function prefersReducedMotion() {
-  try {
-    return (
-      window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
-  } catch (e) {
-    return false;
-  }
-}
-
 function syncThemeToParent() {
   if (parent !== window) {
     parent.postMessage({ mode: currentMode }, location.origin);
@@ -580,7 +552,7 @@ function applyModePref(mode, opts = {}) {
   const nextMode = mode === "dark" ? "dark" : "light";
   const persist = opts.persist !== false;
   const notify = Boolean(opts.notify);
-  const triggerEl = opts.triggerEl || null;
+
   const changedVisual = nextMode !== currentMode;
 
   const done = () => {
@@ -589,64 +561,14 @@ function applyModePref(mode, opts = {}) {
     }
   };
 
-  const isDesktopPointer =
-    typeof window.matchMedia === "function"
-      ? !window.matchMedia("(pointer: coarse)").matches && window.innerWidth > 1024
-      : window.innerWidth > 1024;
-  if (
-    changedVisual &&
-    triggerEl &&
-    isDesktopPointer &&
-    !glassEnabled &&
-    !prefersReducedMotion() &&
-    typeof document.startViewTransition === "function" &&
-    !modeTransitionRunning
-  ) {
-    const rect = triggerEl.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
-    const maxR =
-      Math.hypot(
-        Math.max(x, window.innerWidth - x),
-        Math.max(y, window.innerHeight - y),
-      ) + 24;
-    modeTransitionRunning = true;
-    document.documentElement.classList.add("is-theme-vt");
-    const vt = document.startViewTransition(() => {
-      commitModeDom(nextMode, persist);
-    });
-    vt.ready
-      .then(() => {
-        document.documentElement.animate(
-          {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${maxR}px at ${x}px ${y}px)`,
-            ],
-          },
-          {
-            duration: 240,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            pseudoElement: "::view-transition-new(root)",
-          },
-        );
-      })
-      .catch(() => {});
-    vt.finished.finally(() => {
-      document.documentElement.classList.remove("is-theme-vt");
-      modeTransitionRunning = false;
-    });
-    done();
-    return;
-  }
-
+  if (changedVisual && notify) pomeMotion.theme();
   commitModeDom(nextMode, persist);
   done();
 }
 
-function toggleMode(triggerEl) {
+function toggleMode() {
   const next = currentMode === "dark" ? "light" : "dark";
-  applyModePref(next, { notify: true, triggerEl, persist: true });
+  applyModePref(next, { notify: true, persist: true });
 }
 
 function modeIcon() {
@@ -1446,18 +1368,20 @@ function goBack(fallback = "home") {
 
 /* ---------------- 页面骨架 (持久化侧栏/顶栏/底栏，切页仅更新内容区，避免闪烁与重排) ---------------- */
 function syncNavActive(tab) {
-  $$(".side-nav [data-nav-key]").forEach((el) => {
-    const active = el.dataset.navKey === tab;
-    el.classList.toggle("active", active);
-    if (active) el.setAttribute("aria-current", "page");
-    else el.removeAttribute("aria-current");
-  });
-  $$(".bottom-nav [data-bnav-key]").forEach((el) => {
-    const active = el.dataset.bnavKey === tab;
-    el.classList.toggle("active", active);
-    if (active) el.setAttribute("aria-current", "page");
-    else el.removeAttribute("aria-current");
-  });
+  for (const nav of $$(".side-nav, .bottom-nav")) {
+    const next = Array.from(nav.children).find(el => (el.dataset.navKey || el.dataset.bnavKey) === tab);
+    const old = nav.querySelector("[aria-current=page]");
+    if (next === old) continue;
+    pomeMotion.moveCapsule(old, next);
+    if (old) {
+      old.classList.remove("active", "slide-lens");
+      old.removeAttribute("aria-current");
+    }
+    if (next) {
+      next.classList.add("active");
+      next.setAttribute("aria-current", "page");
+    }
+  }
 }
 
 function syncNavBadges() {
@@ -1577,7 +1501,7 @@ function shell(tab, body, opts = {}) {
     if (sheet) {
       sheet.classList.toggle("is-chat-sheet", tab === "admin-chat");
       const inner = sheet.querySelector(".sheet-inner");
-      if (inner) inner.innerHTML = body;
+      if (inner) pomeMotion.page(inner, body, currentRoute);
     }
     window.scrollTo(0, 0);
     updateModeButtons();
@@ -1711,7 +1635,7 @@ function shell(tab, body, opts = {}) {
       <div id="net-bar" class="net-bar" role="status" aria-live="polite" hidden></div>
 
       <main class="sheet${tab === "admin-chat" ? " is-chat-sheet" : ""}">
-        <div class="sheet-inner">${body}</div>
+        <div class="sheet-inner" data-route="${esc(currentRoute)}">${body}</div>
       </main>
     </div>
 
@@ -2971,7 +2895,6 @@ function loginView() {
   </div>`;
   updateModeButtons();
   ensureWeatherLoaded();
-  preloadThemeAssets();
 }
 
 async function login(data) {
@@ -2999,7 +2922,6 @@ function hero() {
   const cta = student() ? btn("go:write", `${icon("plus")}提交反馈`, "primary") : "";
   setTimeout(() => {
     ensureWeatherLoaded();
-    preloadThemeAssets();
   }, 0);
   return `
   <div class="hero-row hero-banner hero-split">
@@ -3356,7 +3278,7 @@ function featureSwitchesView() {
         <b>${esc(s.title)}</b>
         <small class="muted" style="display:block;">${esc(s.desc)}</small>
       </div>
-      <button type="button" class="toggle-switch${on ? " is-on" : ""}" role="switch" aria-checked="${on}" data-action="${s.action}">
+      <button type="button" class="toggle-switch${on ? " is-on" : ""}" role="switch" aria-label="${esc(s.title)}" aria-checked="${on}" data-action="${s.action}">
         <span class="switch-state-text">${on ? s.onText : s.offText}</span>
         <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
       </button>
@@ -4114,7 +4036,7 @@ function openAnswerReviewDialog() {
       const fs = form.querySelector(`fieldset[data-qid="${idx}"]`);
       if (fs) {
         fs.classList.add("is-missing");
-        fs.scrollIntoView({ behavior: "smooth", block: "center" });
+        fs.scrollIntoView({ behavior: pomeMotion.reduced() ? "auto" : "smooth", block: "center" });
         const first = fs.querySelector("input, textarea");
         if (first) first.focus({ preventScroll: true });
       }
@@ -6646,10 +6568,10 @@ async function action(el) {
     return;
   }
   if (key === "mode") {
-    return toggleMode(el);
+    return toggleMode();
   }
   if (key === "set-mode") {
-    return applyModePref(value, { notify: true, triggerEl: el, persist: true });
+    return applyModePref(value, { notify: true, persist: true });
   }
   if (key === "set-theme") {
     return applyTheme(value, { notify: true, persist: true });
@@ -6662,6 +6584,10 @@ async function action(el) {
   }
   if (key === "toggle-glass") {
     return applyGlass(!glassEnabled, { notify: true, persist: true });
+  }
+  if (key === "toggle-motion" || key === "toggle-transparency") {
+    const setting = FEATURE_SWITCHES.find(s => s.action === key);
+    return setting.set(!setting.get());
   }
   if (key === "reset-feature-switches") {
     FEATURE_SWITCHES.forEach((s) => s.set(s.def, { notify: false, persist: true }));
@@ -6827,7 +6753,7 @@ async function action(el) {
       const fs = form.querySelector(`fieldset[data-qid="${st.firstMissing}"]`);
       if (fs) {
         fs.classList.add("is-missing");
-        fs.scrollIntoView({ behavior: "smooth", block: "center" });
+        fs.scrollIntoView({ behavior: pomeMotion.reduced() ? "auto" : "smooth", block: "center" });
         const first = fs.querySelector("input, textarea");
         if (first) first.focus({ preventScroll: true });
       }
@@ -7032,7 +6958,7 @@ async function action(el) {
     if (!accountUserMap.has(uid) && !loadedAccountsCache.find((x) => x.id === uid)) return;
     accountIds = new Set([uid]);
     updateSelected({ autoSwitch: true });
-    $("#acc-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    $("#acc-form")?.scrollIntoView({ behavior: pomeMotion.reduced() ? "auto" : "smooth", block: "start" });
     return;
   }
   if (key === "cancel-acc-edit") {
@@ -7170,7 +7096,7 @@ async function submit(form, opts = {}) {
         const fs = form.querySelector(`fieldset[data-qid="${i}"]`);
         if (fs) {
           fs.classList.add("is-missing");
-          fs.scrollIntoView({ behavior: "smooth", block: "center" });
+          fs.scrollIntoView({ behavior: pomeMotion.reduced() ? "auto" : "smooth", block: "center" });
           const first = fs.querySelector("input, textarea");
           if (first) first.focus({ preventScroll: true });
         }
@@ -7743,6 +7669,11 @@ window.addEventListener("storage", (e) => {
   }
   if (e.key === MOOD_KEY || e.key === null) {
     applyMood(getSavedMood(), { persist: false, notify: false });
+  }
+  for (const id of ["transparency", "motion"]) {
+    if (e.key === "hly_" + id || e.key === null) {
+      FEATURE_SWITCHES.find(s => s.id === id).set(e.newValue === "reduce", { persist: false });
+    }
   }
   if (e.key === GLASS_KEY || e.key === null) {
     applyGlass(getSavedGlass(), { persist: false, notify: false });
