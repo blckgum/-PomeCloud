@@ -1,4 +1,18 @@
-# 红柳云更新日志
+# 金中石榴云更新日志
+
+## v1.7.13（2026-12-31）
+
+`feat/frontend-redesign` 合并至 `main` 的正式版本，同步更新 Web 端与已签名 Android 客户端（`releases/金中石榴云.apk`，`versionCode 16`）。
+
+### v1.5–v1.7.13 主要更新
+
+- **6 套昼夜 WebP 主题**：新增「魔都之夜 · 陆家嘴」（`web/theme-modu-light.webp`、`web/theme-modu-dark.webp`），全部主题底图优化为 WebP；修复「金山绛红」深色模式顶部断层。
+- **日历与待办优化**：支持点击月份标题直接弹出 `1927–2035` 年份/月份快捷选择弹窗；保留原生时间选择器并增加局部重绘保护，避免后台刷新关闭弹窗。
+- **管理员反馈隐私隔离**：发给管理员的反馈在管理员间共享，对普通教师及带审核权限的教师严格隐藏。
+- **功能开关二级页**：设置内新增 `#settings/features` 独立二级页面，统一管理界面功能开关。
+- **会话与缓存性能**：免登录有效期延长至 30 天并支持活跃滑动续期；新增 ETag / 304 协商缓存、按用户隔离的本地 API 缓存及 PWA Service Worker 离线资源缓存。
+- **媒体与存储**：上传图片自动缩放至 1600px 并转为 WebP；新增零依赖阿里云 OSS 内网上传与预签名下载支持。
+- **仓库与客户端**：归档内部/历史文档至 `docs/`，移除过时的 `v1.4` 便携包工作流，纳入最新已签名 Android APK `releases/金中石榴云.apk`。
 
 ## v1.4 · 前后端整合版（2026-12-24）
 
@@ -8,7 +22,7 @@
 - 更新四套新疆主题的浅色和深色背景，增加主题简介、装饰开关和节日问候。
 - 关于页展示六项技术支持。
 
-将 `feat/frontend-redesign` 前端与 FastAPI 后端整合为单一目录，补齐天气定位与直连兜底，合并创建入口，恢复灰色水墨山背景，并完成本机验收。本版提供 Windows x64 免安装便携包（见 [PACKAGING.md](PACKAGING.md) 与 GitHub Release `v1.4-portable`）；exe 安装包与 APK 尚未制作，路线见同文档。
+将 `feat/frontend-redesign` 前端与 FastAPI 后端整合为单一目录，补齐天气定位与直连兜底，合并创建入口，恢复灰色水墨山背景，并完成本机验收。本版提供 Windows x64 免安装便携包（见 [docs/PACKAGING.md](docs/PACKAGING.md) 与 GitHub Release `v1.4-portable`）；exe 安装包与 APK 尚未制作，路线见同文档。
 
 ### 修复与改进
 
@@ -43,5 +57,5 @@
 
 先停服并备份完整的 `data/` 和外部对象存储。更新源码后执行 `python -m pip install -r requirements.txt` 并重启服务，使用便携包时也需更新配套运行环境。旧页面请刷新，第三方客户端提交答卷时请带上详情返回的 `revision`。
 
-本版交付 Web 源码，校园网部署和 Android WebView 方案见[部署说明](DEPLOYMENT.md)。未打包 APK。
+本版交付 Web 源码，校园网部署和 Android WebView 方案见[部署说明](docs/DEPLOYMENT.md)。未打包 APK。
 
