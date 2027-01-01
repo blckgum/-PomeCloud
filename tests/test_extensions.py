@@ -34,8 +34,8 @@ class Extensions(unittest.TestCase):
         student = self.login("student")
         upload = teacher.post(
             "/api/media",
-            content="定时附件".encode(),
-            headers={"content-type": "text/plain"},
+            content=b"%PDF-1.4\n%%EOF",
+            headers={"content-type": "application/pdf"},
         )
         upload.raise_for_status()
         media = upload.json()["id"]
@@ -77,7 +77,7 @@ class Extensions(unittest.TestCase):
             response = student.get(f"/api/posts/{job['post']}")
             response.raise_for_status()
             self.assertEqual(response.json()["media"][0]["id"], media)
-            self.assertEqual(student.get(f"/api/media/{media}").text, "定时附件")
+            self.assertEqual(student.get(f"/api/media/{media}").text, "%PDF-1.4\n%%EOF")
         with closing(connect(self.root)) as db:
             self.assertEqual(
                 db.execute(
@@ -138,7 +138,7 @@ class Extensions(unittest.TestCase):
     def test_rename_preserves_imported_titles(self):
         admin = self.login("admin")
         text = ",".join(HEADER + ["职务"]) + "\n"
-        text += "leader01,学生甲,学生,高一,1班,否,班长|副主席\n"
+        text += "leader01,学生甲,学生,高一,1班,否,主席|副主席\n"
         text += "office01,教师甲,教师,,,否,主任\n"
         admin.post("/api/accounts/import", json={"csv": text}).raise_for_status()
         for username in ("leader01", "office01"):
@@ -184,7 +184,7 @@ class Extensions(unittest.TestCase):
             io.BytesIO(admin.get("/api/accounts/xlsx/template").content)
         )
         self.addCleanup(book.close)
-        row = ["xlsx001", "测试学生", "学生", "高一", "1班", "否", "班长", ""]
+        row = ["xlsx001", "测试学生", "学生", "高一", "1班", "否", "副主席", ""]
         book.active.append(row)
 
         def preview():

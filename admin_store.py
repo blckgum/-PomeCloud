@@ -53,8 +53,8 @@ def register(db, username, name, encoded=None, *, activate=False):
 
 
 def prompt():
-    password = getpass.getpass("管理员密码（12–128 位） ")
-    if not 12 <= len(password.strip()) <= 128 or password != getpass.getpass(
+    password = getpass.getpass("管理员密码（6–128 位） ")
+    if not 6 <= len(password.strip()) <= 128 or password != getpass.getpass(
         "确认密码 "
     ):
         raise ValueError("密码长度不符或两次输入不一致")

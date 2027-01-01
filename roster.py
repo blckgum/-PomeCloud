@@ -54,7 +54,7 @@ def private_file(path, flags):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="红柳云 CSV 账号管理。请使用校内 HTTPS 站点。"
+        description="石榴云 CSV 账号管理。请使用校内 HTTPS 站点。"
     )
     parser.add_argument(
         "site", help="校内 HTTPS 根地址，演示可用 http://127.0.0.1:3000"

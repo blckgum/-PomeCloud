@@ -88,11 +88,12 @@ class BackOffice(unittest.TestCase):
         self.assertEqual(batch([2, 4], ["主席"]).status_code, 422)
         self.assertEqual(batch([2], ["班主任"]).status_code, 422)
         self.login("teacher").raise_for_status()
-        self.assertEqual(batch([2, 5], ["班长"]).status_code, 403)
+        self.assertEqual(batch([2], ["班长"]).status_code, 422)
+        self.assertEqual(batch([2, 5], ["副主席"]).status_code, 403)
         self.assertEqual(
             self.db.execute("SELECT titles FROM users WHERE id=2").fetchone()[0], "[]"
         )
-        self.assertEqual(batch([2, 3, 2], ["班长", "部长"]).json()["total"], 2)
+        self.assertEqual(batch([2, 3, 2], ["副主席", "部长"]).json()["total"], 2)
         self.login("first").raise_for_status()
         self.assertEqual(batch([3], []).status_code, 403)
         self.client.post("/api/me/duty", json={"duty": "部长"}).raise_for_status()
@@ -106,21 +107,24 @@ class BackOffice(unittest.TestCase):
 
     def test_files(self):
         self.login().raise_for_status()
-        for mime, raw in [
-            ("text/plain", b"Hello"),
-            ("text/csv", b"a,b"),
-            ("application/pdf", b"%PDF-1.4\n%%EOF"),
-        ]:
-
-            def upload(body):
-                return self.client.post(
-                    "/api/media", headers={"content-type": mime}, content=body
-                )
-
-            self.assertEqual(upload(b"\0").status_code, 422)
-            path = "/api/media/" + upload(raw).json()["id"]
-            self.assertEqual(self.client.get(path).content, raw)
-            self.assertEqual(TestClient(self.app).get(path).status_code, 401)
+        for mime in ("text/plain", "text/csv", "video/mp4"):
             self.assertEqual(
-                self.client.get(path, headers={"Range": "bytes=0-1"}).content, raw[:2]
+                self.client.post(
+                    "/api/media", headers={"content-type": mime}, content=b"sample"
+                ).status_code,
+                415,
             )
+
+        def upload(body):
+            return self.client.post(
+                "/api/media", headers={"content-type": "application/pdf"}, content=body
+            )
+
+        raw = b"%PDF-1.4\n%%EOF"
+        self.assertEqual(upload(b"\0").status_code, 422)
+        path = "/api/media/" + upload(raw).json()["id"]
+        self.assertEqual(self.client.get(path).content, raw)
+        self.assertEqual(TestClient(self.app).get(path).status_code, 401)
+        self.assertEqual(
+            self.client.get(path, headers={"Range": "bytes=0-1"}).content, raw[:2]
+        )

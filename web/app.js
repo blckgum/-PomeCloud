@@ -4,11 +4,12 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const root = $("#app");
 
-/* ---------------- 主题模式与配色 (浅色 / 深色二态 + 5 套主题色 + 远山开关) ---------------- */
+/* ---------------- 主题模式与配色 (浅色 / 深色二态 + 6 套主题色 + 远山开关) ---------------- */
 const MODE_KEY = "hly_mode";
 const THEME_KEY = "hly_theme";
 const MOUNTAINS_KEY = "hly_mountains";
 const MOOD_KEY = "hly_mood";
+const GLASS_KEY = "hly_glass";
 const THEME_PRESETS = [
   {
     id: "burgundy",
@@ -24,9 +25,9 @@ const THEME_PRESETS = [
     name: "赛里木蓝",
     light: "#245A8E",
     dark: "#6EA8E5",
-    desc: "湖岸石碑",
+    desc: "天山净海",
     introTitle: "赛里木湖",
-    intro: "赛里木湖——“净海”、“天池”，是天山海拔最高、面积最大的高山湖泊，也是大西洋暖湿气流最后眷顾的地方。愿这份澄澈与辽阔，常伴你在求学路上沉静思考。",
+    intro: "赛里木湖——“净海”，是天山海拔最高、面积最大的高山湖泊，也是大西洋暖湿气流最后眷顾的地方。愿这份澄澈与辽阔，常伴你在求学路上沉静思考。",
   },
   {
     id: "ink",
@@ -55,11 +56,21 @@ const THEME_PRESETS = [
     introTitle: "那拉提草原",
     intro: "被誉为“空中草原”的那拉提夏牧场，雪山、云杉、溪流与毡房相映成趣。愿这抹充满生机的青绿，为你注满昂扬的青春朝气。",
   },
+  {
+    id: "modu",
+    name: "魔都之夜",
+    light: "#181A20",
+    dark: "#D6DAE4",
+    desc: "陆家嘴昼夜",
+    introTitle: "魔都之夜 · 陆家嘴",
+    intro: "白昼浦江晴空与入夜华灯初上交相辉映，东方明珠与陆家嘴天际线勾勒出申城墨韵风骨，伴你从容专注前行。",
+  },
 ];
 let currentMode = "light";
 let currentTheme = "burgundy";
 let mountainsEnabled = true;
 let moodEnabled = true;
+let glassEnabled = false;
 let modeTransitionRunning = false;
 let themeAssetsPreloaded = false;
 let allThemeAssetsPreloaded = false;
@@ -78,39 +89,18 @@ function preloadUrls(urls) {
 
 function themeAssetPair(themeId) {
   const map = {
-    burgundy: ["/static/mountains-light.png", "/static/mountains-dark.png"],
-    tianshan: ["/static/theme-sayram-light.png", "/static/theme-sayram-dark.png"],
-    ink: ["/static/theme-lavender-light.png", "/static/theme-lavender-dark.png"],
-    amber: ["/static/theme-poplar-light.png", "/static/theme-poplar-dark.png"],
-    pine: ["/static/theme-grassland-light.png", "/static/theme-grassland-dark.png"],
+    burgundy: ["/static/mountains-light.png?v=bg1", "/static/mountains-dark.png?v=bg2"],
+    tianshan: ["/static/theme-sayram-light.webp?v=bg1", "/static/theme-sayram-dark.webp?v=bg1"],
+    ink: ["/static/theme-lavender-light.webp?v=bg1", "/static/theme-lavender-dark.webp?v=bg1"],
+    amber: ["/static/theme-poplar-light.webp?v=bg1", "/static/theme-poplar-dark.webp?v=bg1"],
+    pine: ["/static/theme-grassland-light.webp?v=bg1", "/static/theme-grassland-dark.webp?v=bg1"],
+    modu: ["/static/theme-modu-light.webp?v=bg1", "/static/theme-modu-dark.webp?v=bg1"],
   };
   return map[themeId] || map.burgundy;
 }
 
-function preloadThemeAssets(includeAll = false) {
-  if (navigator.connection && navigator.connection.saveData) return;
-  if (includeAll && allThemeAssetsPreloaded) return;
-  if (!includeAll && themeAssetsPreloaded) return;
-  themeAssetsPreloaded = true;
-  if (includeAll) allThemeAssetsPreloaded = true;
-  const run = () => {
-    const core = [
-      ...themeAssetPair(currentTheme),
-      "/static/campus-clocktower.png",
-      "/static/campus-clocktower-dark.png",
-    ];
-    if (!includeAll) return preloadUrls(core);
-    preloadUrls([
-      ...core,
-      ...themeAssetPair("burgundy"),
-      ...themeAssetPair("tianshan"),
-      ...themeAssetPair("ink"),
-      ...themeAssetPair("amber"),
-      ...themeAssetPair("pine"),
-    ]);
-  };
-  if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 1200 });
-  else setTimeout(run, 400);
+function preloadThemeAssets() {
+  // 按需加载：取消首屏全量背景预拉，避免抢占首屏连接池与带宽
 }
 
 // HarmonyOS 3.0.0 WebView 不支持 CSS :has()，用轻量类名同步点选高亮状态
@@ -146,6 +136,8 @@ function applyTheme(themeId, opts = {}) {
   const preset =
     THEME_PRESETS.find((t) => t.id === themeId) || THEME_PRESETS[0];
   currentTheme = preset.id;
+  const pair = themeAssetPair(preset.id);
+  preloadUrls([currentMode === "dark" ? pair[1] : pair[0]]);
   document.documentElement.setAttribute("data-theme", preset.id);
   if (opts.persist !== false) {
     try {
@@ -154,6 +146,7 @@ function applyTheme(themeId, opts = {}) {
     } catch (e) {}
   }
   updateThemeButtons();
+  updateModeButtons();
   if (opts.notify) toast(`已切换主题色：${preset.name}`);
 }
 
@@ -193,6 +186,70 @@ function applyMood(enabled, opts = {}) {
   if (opts.notify) {
     toast(moodEnabled ? "已开启节气与昼夜寄语" : "已关闭节气与昼夜寄语");
   }
+}
+
+function getSavedGlass() {
+  try {
+    return localStorage.getItem(GLASS_KEY) === "on";
+  } catch (e) {}
+  return false;
+}
+
+function applyGlass(enabled, opts = {}) {
+  glassEnabled = Boolean(enabled);
+  document.documentElement.setAttribute("data-glass", glassEnabled ? "on" : "off");
+  if (opts.persist !== false) {
+    try {
+      if (glassEnabled) localStorage.setItem(GLASS_KEY, "on");
+      else localStorage.removeItem(GLASS_KEY);
+    } catch (e) {}
+  }
+  updateThemeButtons();
+  if (opts.notify) {
+    toast(glassEnabled ? "已开启毛玻璃半透明窗口" : "已恢复实心不透明窗口");
+  }
+}
+
+/* 可扩展功能开关注册表（后续新增实验性或个性化开关直接往这里追加即可） */
+const FEATURE_SWITCHES = [
+  {
+    id: "mountains",
+    action: "toggle-mountains",
+    title: "底部新疆风景装饰",
+    desc: "在全站页面底部展示淡淡的新疆风景",
+    get: () => mountainsEnabled,
+    set: (v, o) => applyMountains(v, o),
+    def: true,
+    onText: "已开启",
+    offText: "已隐藏",
+  },
+  {
+    id: "glass",
+    action: "toggle-glass",
+    title: "毛玻璃半透明窗口",
+    desc: "将卡片、侧栏与弹窗设为半透明质感，让底部风景自然透出",
+    get: () => glassEnabled,
+    set: (v, o) => applyGlass(v, o),
+    def: false,
+    onText: "已开启",
+    offText: "已关闭",
+  },
+  {
+    id: "mood",
+    action: "toggle-mood",
+    title: "节气与昼夜寄语",
+    desc: "按北京时间展示二十四节气、校园节点与时段问候",
+    get: () => moodEnabled,
+    set: (v, o) => applyMood(v, o),
+    def: true,
+    onText: "已开启",
+    offText: "已关闭",
+  },
+];
+
+function featureSwitchesSummaryText() {
+  const on = FEATURE_SWITCHES.filter((s) => s.get()).length;
+  return `集中管理装饰、视觉与实验性功能（已开启 ${on}/${FEATURE_SWITCHES.length} 项）`;
 }
 
 /* ---------------- 节气 / 昼夜氛围（UTC+8 纯本地计算，零性能开销） ---------------- */
@@ -438,18 +495,17 @@ function updateThemeButtons() {
     el.classList.toggle("active", active);
     el.setAttribute("aria-checked", String(active));
   });
-  $$('[data-action="toggle-mountains"]').forEach((el) => {
-    el.classList.toggle("is-on", mountainsEnabled);
-    el.setAttribute("aria-checked", String(mountainsEnabled));
-    const st = el.querySelector(".switch-state-text");
-    if (st) st.textContent = mountainsEnabled ? "已开启" : "已隐藏";
+  FEATURE_SWITCHES.forEach((s) => {
+    const on = Boolean(s.get());
+    $$(`[data-action="${s.action}"]`).forEach((el) => {
+      el.classList.toggle("is-on", on);
+      el.setAttribute("aria-checked", String(on));
+      const st = el.querySelector(".switch-state-text");
+      if (st) st.textContent = on ? s.onText : s.offText;
+    });
   });
-  $$('[data-action="toggle-mood"]').forEach((el) => {
-    el.classList.toggle("is-on", moodEnabled);
-    el.setAttribute("aria-checked", String(moodEnabled));
-    const st = el.querySelector(".switch-state-text");
-    if (st) st.textContent = moodEnabled ? "已开启" : "已关闭";
-  });
+  const fsSummary = $("#feature-switches-summary");
+  if (fsSummary) fsSummary.textContent = featureSwitchesSummaryText();
   const descBox = $("#theme-desc-box");
   if (descBox) descBox.innerHTML = themeIntroHtml(currentTheme);
 }
@@ -505,7 +561,7 @@ function commitModeDom(mode, persist) {
   const html = document.documentElement;
   html.setAttribute("data-mode", currentMode);
   const cs = document.querySelector('meta[name="color-scheme"]');
-  if (cs) cs.setAttribute("content", currentMode);
+  if (cs) cs.setAttribute("content", currentMode === "dark" ? "dark only" : "light only");
   const tc = document.querySelector('meta[name="theme-color"]');
   if (tc) {
     tc.setAttribute("content", currentMode === "dark" ? "#121012" : "#F6F4F4");
@@ -533,9 +589,15 @@ function applyModePref(mode, opts = {}) {
     }
   };
 
+  const isDesktopPointer =
+    typeof window.matchMedia === "function"
+      ? !window.matchMedia("(pointer: coarse)").matches && window.innerWidth > 1024
+      : window.innerWidth > 1024;
   if (
     changedVisual &&
     triggerEl &&
+    isDesktopPointer &&
+    !glassEnabled &&
     !prefersReducedMotion() &&
     typeof document.startViewTransition === "function" &&
     !modeTransitionRunning
@@ -649,6 +711,8 @@ const label = {
   settings: "设置",
   weather: "天气",
   moderation: "信息管理",
+  "anti-addiction": "防沉迷管控",
+  "admin-chat": "管理员群聊",
 };
 const role = { student: "学生", teacher: "教师", admin: "管理员" };
 const types = { single: "单选", multiple: "多选", short: "短答", long: "长答" };
@@ -693,6 +757,7 @@ const paths = {
   sparkles: "M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3Z M19 17l.9 2.1L22 20l-2.1.9L19 23l-.9-2.1L16 20l2.1-.9L19 17Z",
   shield: "M12 3l7 3v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3Z M9 12l2 2 4-4",
   weather: "M6.5 18h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 8.4 3.8 3.8 0 0 0 6.5 18Z M12 3v1.5 M5.6 5.6l1.1 1.1 M18.4 5.6l-1.1 1.1",
+  chat: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z",
 };
 
 const icon = (k) =>
@@ -780,8 +845,10 @@ let me = null,
   searchRev = 0,
   stagedFiles = [], // { file, dataUrl, id }
   editingPost = null,
+  editingSchedule = null,
   removedMediaIds = new Set(),
   accountIds = new Set(),
+  accountUserMap = new Map(),
   credentials = [],
   accOffset = 0,
   accRev = 0;
@@ -864,12 +931,57 @@ const pwdField = (labelText, name, attrs) =>
 
 const student = () => me && me.role === "student";
 const perms = () => (me && me.perms) || {};
-const canPublish = () => Boolean(me && (me.role === "admin" || (!student() && perms().publish !== false) || (student() && perms().publish)));
+const canPublishNews = () =>
+  Boolean(
+    me &&
+      (me.role === "admin" ||
+        (perms().publish_news !== undefined
+          ? perms().publish_news
+          : (!student() && perms().publish !== false) || (student() && perms().publish))),
+  );
+const canPublishNotice = () =>
+  Boolean(
+    me &&
+      (me.role === "admin" ||
+        (perms().publish_notice !== undefined
+          ? perms().publish_notice
+          : (!student() && perms().publish !== false) || (student() && perms().publish))),
+  );
+const canPublishForm = () =>
+  Boolean(
+    me &&
+      (me.role === "admin" ||
+        (perms().publish_form !== undefined
+          ? perms().publish_form
+          : (!student() && perms().publish !== false) || (student() && perms().publish))),
+  );
+const canPublish = () =>
+  Boolean(canPublishNews() || canPublishNotice() || canPublishForm());
+const canPublishCalendar = () =>
+  Boolean(me && (me.role === "admin" || perms().publish_calendar));
+const canReplyFeedback = () =>
+  Boolean(
+    me &&
+      (me.role === "admin" ||
+        (!student() && perms().reply_feedback !== false) ||
+        perms().reply_feedback),
+  );
 const canManage = () =>
   Boolean(me && (me.role === "admin" || me.manager || perms().manage_accounts));
 const canModerate = () => Boolean(me && (me.role === "admin" || perms().moderate));
+const canAntiAddiction = () =>
+  Boolean(me && (me.role === "admin" || perms().anti_addiction));
 const canViewSummary = () => Boolean(me && (me.role === "admin" || (!student() && perms().view_summary !== false) || perms().view_summary));
 const canNotifyIndividual = () => Boolean(me && (me.role === "admin" || (!student() && perms().notify_individual !== false) || perms().notify_individual));
+const canPublishKind = (kind) => {
+  if (!me) return false;
+  if (me.role === "admin") return true;
+  if (kind === "news") return canPublishNews();
+  if (kind === "notice") return canPublishNotice();
+  if (kind === "form" || kind === "survey") return canPublishForm();
+  if (kind === "feedback") return canNotifyIndividual() || canReplyFeedback();
+  return false;
+};
 const publishScope = () => {
   if (!me || me.role === "admin") return "all";
   return perms().publish_scope || (me.room ? "class" : me.grade ? "grade" : "all");
@@ -878,9 +990,9 @@ const publishScope = () => {
 const DEPARTMENTS = [
   { id: "", name: "无", titles: [] },
   {
-    id: "新疆籍学生联合会",
-    name: "新疆籍学生联合会",
-    titles: ["无", "班长", "主席", "副主席", "部长", "副部长"],
+    id: "新疆籍学生自管会",
+    name: "新疆籍学生自管会",
+    titles: ["无", "主席", "副主席", "部长", "副部长"],
   },
   {
     id: "民族教育管理办公室",
@@ -893,8 +1005,11 @@ let accTab = "create";
 let modKind = "all";
 let modStatus = "all";
 let modOffset = 0;
+let aaDays = 7;
+let aaConfig = null;
+let usageHeartbeatTimer = null;
+let usageHeartbeatRev = 0;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 let lastLightboxTrigger = null;
 let slowNetCount = 0;
 let isFlushingQueue = false;
@@ -918,6 +1033,8 @@ const skeletonRows = (n = 4) =>
         `<div class="skeleton-row" aria-hidden="true"><span class="sk sk-pill"></span><div class="sk-lines"><span class="sk sk-title"></span><span class="sk sk-sub"></span></div><span class="sk sk-state"></span></div>`,
     )
     .join("");
+const skeletonCardHtml = (lines = 5) =>
+  `<section class="card card-flush">${skeletonRows(lines)}</section>`;
 
 async function copyText(text, okMsg = "已复制到剪贴板") {
   const s = String(text ?? "");
@@ -950,7 +1067,66 @@ function userStoragePrefix(type) {
   return me ? `hly_${type}_${me.id}` : `hly_${type}_anon`;
 }
 
+const API_CACHE_PREFIX = "hly_api_cache_v1_";
+const API_CACHE_MAX = 60;
+
+function isCacheableApiPath(path) {
+  return (
+    path === "home" ||
+    path.startsWith("posts") ||
+    path.startsWith("messages") ||
+    path.startsWith("calendar") ||
+    path === "teachers" ||
+    path === "groups"
+  );
+}
+
+function loadUserApiCache() {
+  if (!me || !me.id) return {};
+  try {
+    const raw = localStorage.getItem(API_CACHE_PREFIX + me.id);
+    const obj = raw ? JSON.parse(raw) : {};
+    return obj && typeof obj === "object" ? obj : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function readApiCache(path) {
+  const store = loadUserApiCache();
+  const entry = store[path];
+  return entry && typeof entry === "object" ? entry : null;
+}
+
+function writeApiCache(path, etag, data) {
+  if (!me || !me.id || !etag) return;
+  try {
+    const store = loadUserApiCache();
+    store[path] = { etag, at: Date.now(), data };
+    const keys = Object.keys(store);
+    if (keys.length > API_CACHE_MAX) {
+      keys
+        .sort((a, b) => (store[a]?.at || 0) - (store[b]?.at || 0))
+        .slice(0, keys.length - API_CACHE_MAX)
+        .forEach((k) => delete store[k]);
+    }
+    localStorage.setItem(API_CACHE_PREFIX + me.id, JSON.stringify(store));
+  } catch (e) {}
+}
+
+function clearApiCache() {
+  try {
+    const rm = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(API_CACHE_PREFIX)) rm.push(k);
+    }
+    rm.forEach((k) => localStorage.removeItem(k));
+  } catch (e) {}
+}
+
 function clearUserSessionData() {
+  clearApiCache();
   try {
     const uid = me ? me.id : null;
     const rm = [];
@@ -1135,8 +1311,7 @@ function uploadMediaWithProgress(file, onProgress) {
         resolve(json);
       } else {
         if (xhr.status === 401) {
-          me = null;
-          go("login");
+          handleSessionExpired(json.detail || "登录已失效，请重新登录");
         }
         const err = Error(json.detail || "上传失败");
         err.status = xhr.status;
@@ -1162,28 +1337,42 @@ async function api(path, data, method, opts = {}) {
   if (isFile) {
     return uploadMediaWithProgress(data, opts.onProgress);
   }
+  const httpMethod = (
+    method || (data !== undefined && data !== null ? "POST" : "GET")
+  ).toUpperCase();
+  const cacheable =
+    httpMethod === "GET" && Boolean(me && me.id) && isCacheableApiPath(path);
+  const cached = cacheable ? readApiCache(path) : null;
   const headers = { "X-HLY": "1" };
   if (data !== undefined && data !== null) {
     headers["Content-Type"] = "application/json";
   }
+  if (cached && cached.etag && !opts.skipCache) {
+    headers["If-None-Match"] = cached.etag;
+  }
+  let slowMarked = false;
   const slowTimer = setTimeout(() => {
+    slowMarked = true;
     slowNetCount++;
     updateNetBar();
   }, 2200);
   let res;
   try {
     res = await fetch("/api/" + path, {
-      method: method || (data !== undefined && data !== null ? "POST" : "GET"),
+      method: httpMethod,
       headers,
       body:
         data !== undefined && data !== null ? JSON.stringify(data) : undefined,
     });
   } catch (e) {
     clearTimeout(slowTimer);
-    if (slowNetCount > 0) {
+    if (slowMarked && slowNetCount > 0) {
       slowNetCount = Math.max(0, slowNetCount - 1);
     }
     updateNetBar();
+    if (cacheable && cached && cached.data !== undefined) {
+      return JSON.parse(JSON.stringify(cached.data));
+    }
     const err = Error(
       navigator.onLine === false
         ? "当前离线，请连接校园网后重试"
@@ -1193,18 +1382,30 @@ async function api(path, data, method, opts = {}) {
     throw err;
   }
   clearTimeout(slowTimer);
-  if (slowNetCount > 0) slowNetCount = Math.max(0, slowNetCount - 1);
+  if (slowMarked && slowNetCount > 0) slowNetCount = Math.max(0, slowNetCount - 1);
   updateNetBar();
+
+  if (res.status === 304) {
+    if (cached && cached.data !== undefined) {
+      return JSON.parse(JSON.stringify(cached.data));
+    }
+    if (!opts.skipCache) {
+      return api(path, data, method, { ...opts, skipCache: true });
+    }
+  }
 
   const json = await res.json().catch(() => ({ detail: "服务器暂时无法响应" }));
   if (!res.ok) {
     if (res.status === 401 && path !== "login" && path !== "me") {
-      me = null;
-      go("login");
+      handleSessionExpired(json.detail || "登录已失效，请重新登录");
     }
     const err = Error(json.detail || "操作失败");
     err.status = res.status;
     throw err;
+  }
+  if (cacheable) {
+    const etag = res.headers.get("etag");
+    if (etag) writeApiCache(path, etag, json);
   }
   return json;
 }
@@ -1230,8 +1431,10 @@ function goBack(fallback = "home") {
     const prev = navHistory.pop();
     if (!prev || prev === currentRoute) continue;
     if (me && prev === "login") continue;
-    if (student() && prev.startsWith("create/")) continue;
+    if (!canPublish() && !canNotifyIndividual() && prev.startsWith("create/")) continue;
     if (!canManage() && prev === "accounts") continue;
+    if (!canAntiAddiction() && prev === "anti-addiction") continue;
+    if ((!me || me.role !== "admin") && prev === "admin-chat") continue;
     isGoingBack = true;
     go(prev);
     return;
@@ -1257,9 +1460,55 @@ function syncNavActive(tab) {
   });
 }
 
+function syncNavBadges() {
+  const existingShell = root.querySelector(".shell");
+  if (!existingShell || !me) return;
+  const badges = student()
+    ? {
+        notice: counts.notices,
+        feedback: counts.feedback,
+        tools: counts.pending,
+      }
+    : {
+        notice: counts.notices,
+        feedback: counts.pending,
+      };
+  ["home", "news", "notice", "tools", "feedback"].forEach((k) => {
+    const countVal = badges[k] ? (badges[k] > 99 ? "99+" : String(badges[k])) : "";
+    const sBtn = existingShell.querySelector(`.side-nav [data-nav-key="${k}"]`);
+    if (sBtn) {
+      let badge = sBtn.querySelector(".nav-badge");
+      if (countVal) {
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.className = "nav-badge";
+          sBtn.appendChild(badge);
+        }
+        if (badge.textContent !== countVal) badge.textContent = countVal;
+      } else if (badge) {
+        badge.remove();
+      }
+    }
+    const bBtn = existingShell.querySelector(`.bottom-nav [data-bnav-key="${k}"]`);
+    if (bBtn) {
+      let dot = bBtn.querySelector(".dot");
+      if (countVal) {
+        if (!dot) {
+          dot = document.createElement("i");
+          dot.className = "dot";
+          dot.setAttribute("aria-label", "有未读");
+          bBtn.appendChild(dot);
+        }
+      } else if (dot) {
+        dot.remove();
+      }
+    }
+  });
+}
+
 function shell(tab, body, opts = {}) {
   const back = opts.back || null;
-  const titleText = opts.title || (tab ? label[tab] : "红柳云");
+  const titleText = opts.title || (tab ? label[tab] : "石榴云");
   const isHome = tab === "home" && !back;
   const badges = student()
     ? {
@@ -1267,7 +1516,10 @@ function shell(tab, body, opts = {}) {
         feedback: counts.feedback,
         tools: counts.pending,
       }
-    : { feedback: counts.pending };
+    : {
+        notice: counts.notices,
+        feedback: counts.pending,
+      };
 
   const shortLabel = {
     home: "首页",
@@ -1278,42 +1530,13 @@ function shell(tab, body, opts = {}) {
     accounts: "账号",
   };
   const navKeys = ["home", "news", "notice", "tools", "feedback"];
-  const shellKey = `${me.username}|${me.role}|${canManage() ? 1 : 0}|${canModerate() ? 1 : 0}|${canPublish() ? 1 : 0}|${demo ? 1 : 0}`;
+  const shellKey = `${me.username}|${me.role}|${canManage() ? 1 : 0}|${canModerate() ? 1 : 0}|${canAntiAddiction() ? 1 : 0}|${canPublishNews() ? 1 : 0}${canPublishNotice() ? 1 : 0}${canPublishForm() ? 1 : 0}${canNotifyIndividual() ? 1 : 0}|${demo ? 1 : 0}`;
   const existingShell = root.querySelector(".shell");
 
   if (existingShell && existingShell.dataset.shellKey === shellKey) {
+    existingShell.classList.toggle("is-chat-mode", tab === "admin-chat");
     syncNavActive(tab);
-    navKeys.forEach((k) => {
-      const countVal = badges[k] ? (badges[k] > 99 ? "99+" : String(badges[k])) : "";
-      const sBtn = existingShell.querySelector(`.side-nav [data-nav-key="${k}"]`);
-      if (sBtn) {
-        let badge = sBtn.querySelector(".nav-badge");
-        if (countVal) {
-          if (!badge) {
-            badge = document.createElement("span");
-            badge.className = "nav-badge";
-            sBtn.appendChild(badge);
-          }
-          if (badge.textContent !== countVal) badge.textContent = countVal;
-        } else if (badge) {
-          badge.remove();
-        }
-      }
-      const bBtn = existingShell.querySelector(`.bottom-nav [data-bnav-key="${k}"]`);
-      if (bBtn) {
-        let dot = bBtn.querySelector(".dot");
-        if (countVal) {
-          if (!dot) {
-            dot = document.createElement("i");
-            dot.className = "dot";
-            dot.setAttribute("aria-label", "有未读");
-            bBtn.appendChild(dot);
-          }
-        } else if (dot) {
-          dot.remove();
-        }
-      }
-    });
+    syncNavBadges();
 
     const tb = existingShell.querySelector(".topbar");
     if (tb) {
@@ -1324,7 +1547,7 @@ function shell(tab, body, opts = {}) {
         let span = mBrand.querySelector("span");
         if (isHome && !span) {
           span = document.createElement("span");
-          span.textContent = "红柳云";
+          span.textContent = "石榴云";
           mBrand.appendChild(span);
         } else if (!isHome && span) {
           span.remove();
@@ -1352,6 +1575,7 @@ function shell(tab, body, opts = {}) {
 
     const sheet = existingShell.querySelector(".sheet");
     if (sheet) {
+      sheet.classList.toggle("is-chat-sheet", tab === "admin-chat");
       const inner = sheet.querySelector(".sheet-inner");
       if (inner) inner.innerHTML = body;
     }
@@ -1377,9 +1601,9 @@ function shell(tab, body, opts = {}) {
   const extraSideNav =
     btn(
       "go:weather",
-      `${icon("weather")}<span class="nav-label-full">天气</span><span class="nav-label-short">天气</span>`,
-      "nav-btn" + (tab === "weather" ? " active" : ""),
-      `data-nav-key="weather"${tab === "weather" ? ' aria-current="page"' : ""}`,
+      `${icon("weather")}<span class="nav-label-full">日常</span><span class="nav-label-short">日常</span>`,
+      "nav-btn" + (["weather", "daily", "calendar"].includes(tab) ? " active" : ""),
+      `data-nav-key="weather"${["weather", "daily", "calendar"].includes(tab) ? ' aria-current="page"' : ""}`,
     ) +
     (canModerate()
       ? btn(
@@ -1389,12 +1613,28 @@ function shell(tab, body, opts = {}) {
           `data-nav-key="moderation"${tab === "moderation" ? ' aria-current="page"' : ""}`,
         )
       : "") +
+    (me.role === "admin"
+      ? btn(
+          "go:admin-chat",
+          `${icon("chat")}<span class="nav-label-full">管理员群聊</span><span class="nav-label-short">群聊</span>`,
+          "nav-btn" + (tab === "admin-chat" ? " active" : ""),
+          `data-nav-key="admin-chat"${tab === "admin-chat" ? ' aria-current="page"' : ""}`,
+        )
+      : "") +
     (canManage()
       ? btn(
           "go:accounts",
           `${icon("accounts")}<span class="nav-label-full">账号管理</span><span class="nav-label-short">${shortLabel.accounts}</span>`,
           "nav-btn" + (tab === "accounts" ? " active" : ""),
           `data-nav-key="accounts"${tab === "accounts" ? ' aria-current="page"' : ""}`,
+        )
+      : "") +
+    (canAntiAddiction()
+      ? btn(
+          "go:anti-addiction",
+          `${icon("clock")}<span class="nav-label-full">防沉迷</span><span class="nav-label-short">防沉迷</span>`,
+          "nav-btn" + (tab === "anti-addiction" ? " active" : ""),
+          `data-nav-key="anti-addiction"${tab === "anti-addiction" ? ' aria-current="page"' : ""}`,
         )
       : "");
 
@@ -1409,21 +1649,16 @@ function shell(tab, body, opts = {}) {
     )
     .join("");
 
-  const fabAction = student() ? "go:write" : canPublish() ? "go:create/notice" : "go:profile";
-  const fabLabel = student() ? "提交反馈" : canPublish() ? "发布通知" : "个人中心";
-
   root.innerHTML = `
-  <div class="shell" data-shell-key="${esc(shellKey)}">
+  <div class="shell${tab === "admin-chat" ? " is-chat-mode" : ""}" data-shell-key="${esc(shellKey)}">
     <aside class="sidebar" aria-label="主导航">
       <div class="brand sidebar-brand">
         <img class="brand-emblem" src="/static/emblem.png" alt="上海市金山中学校徽" decoding="async" />
         <div class="brand-meta">
-          <span>红柳云</span>
+          <span>石榴云</span>
           <small>上海市金山中学</small>
         </div>
       </div>
-
-      ${btn(fabAction, `${icon("plus")}<span>${fabLabel}</span>`, "sidebar-fab", `aria-label="${fabLabel}" title="${fabLabel}"`)}
 
       <nav class="side-nav" aria-label="功能菜单">
         ${sideNav}
@@ -1452,7 +1687,7 @@ function shell(tab, body, opts = {}) {
       <header class="topbar${isHome ? " is-home" : ""}${back ? " is-back" : ""}">
         <div class="brand mobile-brand">
           <img class="brand-emblem" src="/static/emblem.png" alt="上海市金山中学校徽" decoding="async" />
-          ${isHome ? "<span>红柳云</span>" : ""}
+          ${isHome ? "<span>石榴云</span>" : ""}
         </div>
         ${
           back
@@ -1462,7 +1697,8 @@ function shell(tab, body, opts = {}) {
         <div class="topbar-title"><b>${esc(titleText)}</b></div>
         <div class="space"></div>
         ${demo ? '<span class="demo-tag">演示</span>' : ""}
-        <span class="topbar-date">${todayStr()}</span>
+        <button type="button" class="topbar-date topbar-date-btn" data-action="go:calendar" title="点击打开日历">${todayStr()}</button>
+        ${btn("reload-page", icon("refresh"), "mode-btn reload-btn", 'aria-label="重新加载" title="重新加载"')}
         ${btn("mode", modeIcon(), "mode-btn")}
         ${btn(
           "go:profile",
@@ -1474,7 +1710,7 @@ function shell(tab, body, opts = {}) {
 
       <div id="net-bar" class="net-bar" role="status" aria-live="polite" hidden></div>
 
-      <main class="sheet">
+      <main class="sheet${tab === "admin-chat" ? " is-chat-sheet" : ""}">
         <div class="sheet-inner">${body}</div>
       </main>
     </div>
@@ -1484,6 +1720,7 @@ function shell(tab, body, opts = {}) {
   updateModeButtons();
   updateTopbarScroll();
   updateNetBar();
+  syncChoicePills();
 }
 
 /* ---------------- 列表行组件 ---------------- */
@@ -1497,10 +1734,11 @@ function section(title, target, rows) {
   </section>`;
 }
 
-function postRow(p, back) {
+function postRow(p, back, opts = {}) {
   let text = "",
     status = "";
-  if (student()) {
+  const isInbox = opts.inbox !== undefined ? Boolean(opts.inbox) : student();
+  if (isInbox) {
     const task = ["form", "survey"].includes(p.kind);
     text = task
       ? p.sent_at
@@ -1523,7 +1761,7 @@ function postRow(p, back) {
     `<span class="badge ${p.kind}">${label[p.kind]}</span>
      <div class="info">
        <b>${esc(p.title)}</b>
-       <div class="meta">${esc(student() ? p.publisher : p.audience)}<span>·</span>${date(p.created)}</div>
+       <div class="meta">${esc(isInbox ? p.publisher : p.audience)}<span>·</span>${date(p.created)}</div>
      </div>
      <span class="state ${status}">${text}</span>`,
     "item",
@@ -1531,12 +1769,14 @@ function postRow(p, back) {
 }
 
 function messageRow(m, back) {
+  const adminOnly = !student() && me?.role === "admin" && m.teacher_role === "admin";
+  const toLabel = adminOnly && m.teacher && m.teacher !== me.id ? ` · 发给 ${esc(m.teacher_name || "管理员")}` : "";
   return btn(
     "go:message/" + m.id + "/" + back,
     `<span class="avatar">${safeInitial(m.name)}</span>
      <div class="info">
        <b>${esc(m.title)}</b>
-       <div class="meta">${esc(m.name)}<span>·</span>${date(m.created)}</div>
+       <div class="meta">${esc(m.name)}${toLabel}<span>·</span>${date(m.created)}${adminOnly ? `<span>·</span><span>仅管理员</span>` : ""}</div>
      </div>
      <span class="state ${m.reply_post ? "done" : "unread"}">${m.reply_post ? "已回复" : "待回复"}</span>`,
     "item",
@@ -1619,8 +1859,7 @@ function heroWeatherRailHtml() {
     <span class="hw-top">${weatherSvg(s.kind)}<b>${s.temp}°</b></span>
     <span class="hw-cond">${esc(s.label)} · ${esc(s.place === "上海金山" ? "金山" : s.place)}</span>
     <span class="hw-range">${s.tmin}° / ${s.tmax}°</span>
-    <span class="hw-lines" aria-hidden="true"><i></i><i></i><i></i></span>
-    <span class="hw-link">天气详情 ›</span>
+    <span class="hw-link">打开显示详情 ›</span>
   </button>`;
 }
 
@@ -1703,7 +1942,6 @@ function weatherPageInnerHtml(data) {
     )
     .join("");
 
-  const sourceText = d.isFallback ? "离线示例数据 · 当前未连接气象源" : "实时数据 · 经本站天气代理（Open-Meteo）";
   const updTime = data.updatedAt ? new Date(data.updatedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "";
 
   return `
@@ -1713,9 +1951,7 @@ function weatherPageInnerHtml(data) {
       <div class="wp-hero-inner">
         <div class="wp-hero-top">
           <span class="wp-loc-badge">${esc(d.location)}</span>
-          <span class="wp-src muted">${esc(sourceText)}${updTime ? " · 更新于 " + updTime : ""}</span>
-          <div class="space"></div>
-          ${btn("refresh-weather", `${icon("refresh")}<span>刷新</span>`, "soft")}
+          <span class="wp-src muted">${updTime ? "更新于 " + updTime : ""}</span>
         </div>
         <div class="wp-hero-main">
           <div class="wp-temp-cluster">
@@ -1729,6 +1965,7 @@ function weatherPageInnerHtml(data) {
               <span>降水 ${d.rain}%</span>
               <span>湿度 ${d.humidity}%</span>
               <span>${esc(d.windLevel.level)} ${d.wind} km/h</span>
+              <span>空气质量 ${esc(d.aqiText || "暂无")}</span>
             </div>
           </div>
         </div>
@@ -1777,13 +2014,832 @@ function weatherPageInnerHtml(data) {
   </div>`;
 }
 
-function weatherView() {
+function formatDurationSec(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}分${rem}秒`;
+}
+
+function stopUsageHeartbeat() {
+  if (usageHeartbeatTimer) {
+    clearInterval(usageHeartbeatTimer);
+    usageHeartbeatTimer = null;
+  }
+  usageHeartbeatRev++;
+}
+
+let weatherAutoTimer = null;
+let lastAntiAddictionStatus = null;
+let liveWs = null;
+let liveRetryTimer = null;
+let liveRetryMs = 5000;
+
+function disconnectLiveSocket() {
+  if (liveRetryTimer) {
+    clearTimeout(liveRetryTimer);
+    liveRetryTimer = null;
+  }
+  const ws = liveWs;
+  liveWs = null;
+  if (ws) {
+    try {
+      ws.onclose = null;
+      ws.close();
+    } catch (_) {}
+  }
+}
+
+function handleSessionExpired(msg = "请重新登录") {
+  disconnectLiveSocket();
+  stopUsageHeartbeat();
+  lastAntiAddictionStatus = null;
+  clearUserSessionData();
+  me = null;
+  go("login");
+  toast(msg);
+}
+
+function connectLiveSocket() {
+  disconnectLiveSocket();
+  if (
+    !me ||
+    me.must_change ||
+    location.protocol === "file:" ||
+    typeof WebSocket !== "function"
+  ) {
+    return;
+  }
+  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+  let ws;
+  try {
+    ws = new WebSocket(scheme + location.host + "/api/live");
+  } catch (_) {
+    return;
+  }
+  liveWs = ws;
+  ws.onopen = () => {
+    if (liveWs === ws) liveRetryMs = 5000;
+  };
+  ws.onmessage = (ev) => {
+    if (liveWs !== ws || !me) return;
+    try {
+      const msg = JSON.parse(ev.data || "{}");
+      if (msg.type === "refresh" && currentRoute === "admin-chat" && me.role === "admin") {
+        syncAdminChatLatest().catch(() => {});
+      }
+    } catch (_) {}
+  };
+  ws.onclose = (ev) => {
+    if (liveWs !== ws) return;
+    liveWs = null;
+    if (!me) return;
+    if (ev && ev.code === 4401) {
+      api("me")
+        .then(() => {
+          if (me) connectLiveSocket();
+        })
+        .catch((err) => {
+          if (me) handleSessionExpired(err.message || "登录已失效，请重新登录");
+        });
+      return;
+    }
+    const delay = liveRetryMs;
+    liveRetryMs = Math.min(30000, liveRetryMs * 2);
+    liveRetryTimer = setTimeout(() => {
+      if (me && !liveWs) connectLiveSocket();
+    }, delay);
+  };
+}
+
+function startWeatherAutoRefresh() {
+  if (weatherAutoTimer) return;
+  weatherAutoTimer = setInterval(() => {
+    if (document.hidden || !window.HLY_WEATHER) return;
+    if (
+      student() &&
+      lastAntiAddictionStatus &&
+      lastAntiAddictionStatus.applies &&
+      !lastAntiAddictionStatus.allowed
+    ) {
+      return;
+    }
+    const updatedAt = Number(weatherState?.updatedAt || 0);
+    if (!weatherState || Date.now() - updatedAt >= 60 * 60 * 1000) {
+      ensureWeatherLoaded(false);
+    }
+  }, 5 * 60 * 1000);
+}
+
+async function fetchAntiAddictionStatus() {
+  try {
+    const st = await api("anti-addiction/status");
+    lastAntiAddictionStatus = st;
+    return st;
+  } catch (err) {
+    if (err.status === 404) return { applies: false, allowed: true };
+    throw err;
+  }
+}
+
+function renderUsageBannerHtml(st) {
+  const used = Number(st.used_seconds || 0);
+  const usedMin = Math.floor(used / 60);
+  const remMin = Math.max(0, Math.ceil(Number(st.remaining_seconds || 0) / 60));
+  return `<div class="aa-status-banner" role="status">
+    <span>今日已使用 ${usedMin} 分钟（${formatDurationSec(used)}） / 剩余 ${remMin} 分钟</span>
+    <small class="muted">每日上限 ${Number(st.daily_limit_minutes || 0)} 分钟</small>
+  </div>`;
+}
+
+function renderAntiAddictionGuardHtml(st, sectionLabel = "该板块") {
+  const isLimit = st.reason === "limit_reached";
+  const windows = Array.isArray(st.weekday_windows) && st.weekday_windows.length
+    ? st.weekday_windows.map((w) => `${esc(w.start)}–${esc(w.end)}`).join("、")
+    : "暂未设置开放时段";
+  const reasonDesc = isLimit
+    ? `今日天气与资讯累计使用已达上限（已使用 ${formatDurationSec(st.used_seconds)} / 每日上限 ${Number(st.daily_limit_minutes || 0)} 分钟）。请先休息或专注学习。`
+    : st.message || "当前不在允许浏览的时间段内，请稍后再试。";
+  return `<section class="card stack aa-guard-card">
+    <div class="flex">
+      <span class="badge notice">防沉迷提示</span>
+      <span class="muted">${esc(sectionLabel)}</span>
+    </div>
+    <h2>当前暂不可访问${esc(sectionLabel)}</h2>
+    <p>${esc(reasonDesc)}</p>
+    <div class="aa-guard-rules stack" style="gap:4px;">
+      <div><b>每日可使用时长：</b>${Number(st.daily_limit_minutes || 0)} 分钟（今日已用 ${formatDurationSec(st.used_seconds)}）</div>
+      <div><b>工作日开放时段：</b>${windows}</div>
+      <div><b>休息日规则：</b>${st.weekend_all_day ? "周六、周日全天开放（仍受每日总时长限制）" : "按工作日开放时段执行"}</div>
+      ${st.next_window ? `<div><b>下次开放时间：</b>${esc(st.next_window)}</div>` : ""}
+    </div>
+    <div class="flex">
+      ${btn("go:home", "返回首页", "primary")}
+    </div>
+  </section>`;
+}
+
+function startUsageHeartbeat(section, rev, onBlocked) {
+  stopUsageHeartbeat();
+  if (!student() || !me) return;
+  const hbRev = usageHeartbeatRev;
+  usageHeartbeatTimer = setInterval(async () => {
+    if (document.hidden || rev !== revision || hbRev !== usageHeartbeatRev || !student()) return;
+    try {
+      const st = await api("anti-addiction/heartbeat", { section, seconds: 30 });
+      if (rev !== revision || hbRev !== usageHeartbeatRev) return;
+      const banner = $("#aa-usage-banner");
+      if (banner && st.applies && st.enabled) {
+        banner.innerHTML = renderUsageBannerHtml(st);
+      }
+      if (st.applies && !st.allowed) {
+        stopUsageHeartbeat();
+        onBlocked(st);
+      }
+    } catch (err) {
+      if (err.status === 403 && rev === revision && hbRev === usageHeartbeatRev) {
+        stopUsageHeartbeat();
+        try {
+          const st = await fetchAntiAddictionStatus();
+          if (rev === revision) onBlocked(st);
+        } catch (_) {}
+      }
+    }
+  }, 30000);
+}
+
+const CAL_KIND_LABEL = { activity: "活动", exam: "考试", holiday: "放假", meeting: "会议" };
+const CAL_MIN_YEAR = 1927;
+const CAL_MAX_YEAR = Math.max(2035, new Date().getFullYear() + 5);
+function jumpToYearMonth(y, m) {
+  const nowD = new Date();
+  calSelectedDate = y === nowD.getFullYear() && m === nowD.getMonth() + 1 ? todayYmd() : fmtYmd(y, m, 1);
+  switchCalendarMonth(y, m);
+}
+function openCalendarYmModal() {
+  let dlg = $("#cal-ym-dialog");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "cal-ym-dialog";
+    dlg.className = "hly-dialog cal-ym-dialog";
+    document.body.appendChild(dlg);
+  }
+  let pickedYear = Math.max(CAL_MIN_YEAR, Math.min(CAL_MAX_YEAR, calViewYear));
+  const years = [];
+  for (let y = CAL_MAX_YEAR; y >= CAL_MIN_YEAR; y--) years.push(y);
+  const renderYm = () => {
+    dlg.innerHTML = `<div class="stack" style="gap:12px;">
+      <div class="flex" style="justify-content:space-between;align-items:center;">
+        <h2 style="margin:0;font-size:17px;">选择年份与月份</h2>
+        <button type="button" class="icon-close" data-dlg-close aria-label="关闭">${icon("close")}</button>
+      </div>
+      <div class="cal-ym-years">${years.map((y) => `<button type="button" class="cal-ym-year-btn${y === pickedYear ? " active" : ""}" data-ym-year="${y}">${y}</button>`).join("")}</div>
+      <div class="cal-ym-months">${CN_MONTH_NAMES.map((mn, i) => `<button type="button" class="cal-ym-month-btn${pickedYear === calViewYear && i + 1 === calViewMonth ? " active" : ""}" data-ym-month="${i + 1}">${i + 1}月</button>`).join("")}</div>
+      <div class="flex" style="justify-content:space-between;padding-top:4px;">
+        <button type="button" class="soft" data-ym-today>回到今天</button>
+        <button type="button" class="link" data-dlg-close>取消</button>
+      </div>
+    </div>`;
+    const activeYrBtn = dlg.querySelector(".cal-ym-year-btn.active");
+    if (activeYrBtn) activeYrBtn.scrollIntoView({ block: "center" });
+  };
+  dlg.onclick = (e) => {
+    if (e.target === dlg || e.target.closest("[data-dlg-close]")) return dlg.close();
+    if (e.target.closest("[data-ym-today]")) {
+      const d = new Date();
+      calSelectedDate = todayYmd();
+      switchCalendarMonth(d.getFullYear(), d.getMonth() + 1);
+      return dlg.close();
+    }
+    const yrBtn = e.target.closest("[data-ym-year]");
+    if (yrBtn) {
+      pickedYear = Number(yrBtn.dataset.ymYear);
+      return renderYm();
+    }
+    const mBtn = e.target.closest("[data-ym-month]");
+    if (mBtn) {
+      jumpToYearMonth(pickedYear, Number(mBtn.dataset.ymMonth));
+      return dlg.close();
+    }
+  };
+  renderYm();
+  if (typeof dlg.showModal === "function") {
+    if (!dlg.open) dlg.showModal();
+  } else {
+    dlg.setAttribute("open", "");
+  }
+}
+const CN_MONTH_NAMES = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
+const LUNAR_DAYS = ["", "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十", "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十", "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"];
+const CN_HOLIDAYS = {
+  // 2026 年法定节假日与调休
+  "2026-01-01": { name: "元旦", rest: true }, "2026-01-02": { rest: true }, "2026-01-03": { rest: true },
+  "2026-02-14": { work: true }, "2026-02-15": { rest: true }, "2026-02-16": { name: "除夕", rest: true },
+  "2026-02-17": { name: "春节", rest: true }, "2026-02-18": { rest: true }, "2026-02-19": { rest: true },
+  "2026-02-20": { rest: true }, "2026-02-21": { rest: true }, "2026-02-22": { rest: true },
+  "2026-02-23": { rest: true }, "2026-02-28": { work: true },
+  "2026-04-04": { rest: true }, "2026-04-05": { name: "清明", rest: true }, "2026-04-06": { rest: true },
+  "2026-05-01": { name: "劳动节", rest: true }, "2026-05-02": { rest: true }, "2026-05-03": { rest: true },
+  "2026-05-04": { rest: true }, "2026-05-05": { rest: true }, "2026-05-09": { work: true },
+  "2026-06-19": { name: "端午", rest: true }, "2026-06-20": { rest: true }, "2026-06-21": { rest: true },
+  "2026-09-20": { work: true }, "2026-09-25": { name: "中秋", rest: true }, "2026-09-26": { rest: true }, "2026-09-27": { rest: true },
+  "2026-10-01": { name: "国庆", rest: true }, "2026-10-02": { rest: true }, "2026-10-03": { rest: true },
+  "2026-10-04": { rest: true }, "2026-10-05": { rest: true }, "2026-10-06": { rest: true },
+  "2026-10-07": { rest: true }, "2026-10-10": { work: true },
+  // 2027 年国务院法定节假日与调休
+  "2027-01-01": { name: "元旦", rest: true }, "2027-01-02": { rest: true }, "2027-01-03": { rest: true },
+  "2027-01-31": { work: true },
+  "2027-02-05": { name: "除夕", rest: true }, "2027-02-06": { name: "春节", rest: true },
+  "2027-02-07": { rest: true }, "2027-02-08": { rest: true }, "2027-02-09": { rest: true },
+  "2027-02-10": { rest: true }, "2027-02-11": { rest: true }, "2027-02-12": { rest: true },
+  "2027-02-13": { rest: true }, "2027-02-14": { work: true },
+  "2027-04-03": { rest: true }, "2027-04-04": { rest: true }, "2027-04-05": { name: "清明", rest: true },
+  "2027-05-01": { name: "劳动节", rest: true }, "2027-05-02": { rest: true }, "2027-05-03": { rest: true },
+  "2027-05-04": { rest: true }, "2027-05-05": { rest: true }, "2027-05-08": { work: true },
+  "2027-06-09": { name: "端午", rest: true },
+  "2027-09-15": { name: "中秋", rest: true }, "2027-09-26": { work: true },
+  "2027-10-01": { name: "国庆", rest: true }, "2027-10-02": { rest: true }, "2027-10-03": { rest: true },
+  "2027-10-04": { rest: true }, "2027-10-05": { rest: true }, "2027-10-06": { rest: true },
+  "2027-10-07": { rest: true }, "2027-10-09": { work: true },
+};
+const CN_TERMS = {
+  "2026-01-05": "小寒", "2026-01-20": "大寒", "2026-02-04": "立春", "2026-02-18": "雨水",
+  "2026-03-05": "惊蛰", "2026-03-20": "春分", "2026-04-05": "清明", "2026-04-20": "谷雨",
+  "2026-05-05": "立夏", "2026-05-21": "小满", "2026-06-05": "芒种", "2026-06-21": "夏至",
+  "2026-07-07": "小暑", "2026-07-23": "大暑", "2026-08-07": "立秋", "2026-08-23": "处暑",
+  "2026-09-07": "白露", "2026-09-23": "秋分", "2026-10-08": "寒露", "2026-10-23": "霜降",
+  "2026-11-07": "立冬", "2026-11-22": "小雪", "2026-12-07": "大雪", "2026-12-22": "冬至",
+  "2027-01-05": "小寒", "2027-01-20": "大寒", "2027-02-04": "立春", "2027-02-19": "雨水",
+  "2027-03-06": "惊蛰", "2027-03-21": "春分", "2027-04-05": "清明", "2027-04-20": "谷雨",
+  "2027-05-06": "立夏", "2027-05-21": "小满", "2027-06-06": "芒种", "2027-06-21": "夏至",
+  "2027-07-07": "小暑", "2027-07-23": "大暑", "2027-08-08": "立秋", "2027-08-23": "处暑",
+  "2027-09-08": "白露", "2027-09-23": "秋分", "2027-10-08": "寒露", "2027-10-23": "霜降",
+  "2027-11-07": "立冬", "2027-11-22": "小雪", "2027-12-07": "大雪", "2027-12-22": "冬至",
+};
+const _lunarFmt = (() => {
+  try {
+    return new Intl.DateTimeFormat("zh-CN-u-ca-chinese", { month: "short", day: "numeric" });
+  } catch {
+    return null;
+  }
+})();
+const _lunarCache = new Map();
+function getLunarInfo(y, m, d) {
+  if (!_lunarFmt) return { text: "", isFirst: false, full: "" };
+  const ckey = y * 10000 + m * 100 + d;
+  const hit = _lunarCache.get(ckey);
+  if (hit) return hit;
+  try {
+    const dt = new Date(y, m - 1, d, 12, 0, 0);
+    const parts = _lunarFmt.formatToParts(dt);
+    const mp = parts.find((p) => p.type === "month")?.value || "";
+    const dp = parseInt(parts.find((p) => p.type === "day")?.value || "0", 10);
+    if (!dp || dp < 1 || dp > 30) return { text: "", isFirst: false, full: "" };
+    const isFirst = dp === 1;
+    const monthLabel = mp.replace(/^十一月$/, "冬月").replace(/^十二月$/, "腊月");
+    const dayLabel = LUNAR_DAYS[dp] || "";
+    const out = {
+      text: isFirst ? (monthLabel || "初一") : dayLabel,
+      isFirst,
+      full: `农历${mp}${dayLabel}`,
+    };
+    if (_lunarCache.size > 1200) _lunarCache.clear();
+    _lunarCache.set(ckey, out);
+    return out;
+  } catch {
+    return { text: "", isFirst: false, full: "" };
+  }
+}
+const CAL_CACHE_TTL = 60000;
+const calMonthCache = new Map();
+let calViewYear = new Date().getFullYear(),
+  calViewMonth = new Date().getMonth() + 1,
+  calSelectedDate = "",
+  calEventsCache = [],
+  calLoadedMonth = "",
+  calShowForm = false,
+  calSubmitting = false,
+  calFetchSeq = 0,
+  calGroupsCache = null,
+  calGroupsPromise = null,
+  calFormDraft = null;
+
+function fmtYmd(y, m, d) {
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+function todayYmd() {
+  const d = new Date();
+  return fmtYmd(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+function monthKey(y, m) {
+  return `${y}-${String(m).padStart(2, "0")}`;
+}
+function shiftMonth(y, m, delta) {
+  let ny = y, nm = m + delta;
+  while (nm < 1) { nm += 12; ny -= 1; }
+  while (nm > 12) { nm -= 12; ny += 1; }
+  return [ny, nm];
+}
+function getMonthEvents(y, m) {
+  return calMonthCache.get(monthKey(y, m))?.rows || [];
+}
+function isMonthFresh(y, m) {
+  const hit = calMonthCache.get(monthKey(y, m));
+  return Boolean(hit && Date.now() - hit.at < CAL_CACHE_TTL);
+}
+function upsertEventIntoCache(ev) {
+  if (!ev || !ev.event_date) return;
+  const startKey = ev.event_date.slice(0, 7);
+  const endKey = (ev.end_date || ev.event_date).slice(0, 7);
+  for (const [mk, entry] of calMonthCache.entries()) {
+    if (mk >= startKey && mk <= endKey) {
+      const next = entry.rows.filter((x) => x.id !== ev.id);
+      next.push(ev);
+      next.sort((a, b) => {
+        if (a.event_date !== b.event_date) return a.event_date < b.event_date ? -1 : 1;
+        const ta = a.event_time || "99:99";
+        const tb = b.event_time || "99:99";
+        if (ta !== tb) return ta < tb ? -1 : 1;
+        return (a.id || 0) - (b.id || 0);
+      });
+      calMonthCache.set(mk, { rows: next, at: Date.now() });
+    }
+  }
+  const curMk = monthKey(calViewYear, calViewMonth);
+  if (calMonthCache.has(curMk)) {
+    calEventsCache = calMonthCache.get(curMk).rows;
+    calLoadedMonth = curMk;
+  }
+}
+function removeEventFromCache(id) {
+  const numId = Number(id);
+  for (const [mk, entry] of calMonthCache.entries()) {
+    const next = entry.rows.filter((x) => Number(x.id) !== numId);
+    if (next.length !== entry.rows.length) {
+      calMonthCache.set(mk, { rows: next, at: Date.now() });
+    }
+  }
+  const curMk = monthKey(calViewYear, calViewMonth);
+  calEventsCache = calMonthCache.get(curMk)?.rows || [];
+}
+function eventsOnDate(ymd, list = calEventsCache) {
+  return list.filter((e) =>
+    e.end_date ? ymd >= e.event_date && ymd <= e.end_date : e.event_date === ymd,
+  );
+}
+async function ensureCalGroups() {
+  if (!canPublishCalendar()) return [];
+  if (calGroupsCache) return calGroupsCache;
+  if (!calGroupsPromise) {
+    calGroupsPromise = api("calendar/groups")
+      .then((rows) => {
+        calGroupsCache = Array.isArray(rows) ? rows : [];
+        return calGroupsCache;
+      })
+      .catch(() => [])
+      .finally(() => { calGroupsPromise = null; });
+  }
+  return calGroupsPromise;
+}
+async function loadCalendarMonth(y, m, force = false) {
+  const mk = monthKey(y, m);
+  if (!force && isMonthFresh(y, m)) {
+    const rows = getMonthEvents(y, m);
+    if (y === calViewYear && m === calViewMonth) {
+      calEventsCache = rows;
+      calLoadedMonth = mk;
+    }
+    return rows;
+  }
+  try {
+    const rows = await api("calendar?month=" + encodeURIComponent(mk));
+    const list = Array.isArray(rows) ? rows : [];
+    calMonthCache.set(mk, { rows: list, at: Date.now() });
+    if (y === calViewYear && m === calViewMonth) {
+      calEventsCache = list;
+      calLoadedMonth = mk;
+    }
+    return list;
+  } catch {
+    return getMonthEvents(y, m);
+  }
+}
+function rerenderCalendarSlot(preserveForm = false) {
+  const slot = $("#calendar-page-root");
+  if (!slot) return;
+  const activeForm = $("#cal-form");
+  if (preserveForm && calShowForm && activeForm && activeForm.contains(document.activeElement)) {
+    // 保护正在输入/选择中的表单，避免后台刷新重建节点导致原生时间/日期弹窗卡死或残留大框
+    const grid = slot.querySelector(".cal-grid");
+    if (grid) {
+      grid.innerHTML = buildMonthCells(calViewYear, calViewMonth, calSelectedDate, calEventsCache, "cal-pick");
+    }
+    return;
+  }
+  if (preserveForm && calShowForm && activeForm) {
+    const fd = new FormData(activeForm);
+    calFormDraft = Object.fromEntries(fd.entries());
+  }
+  slot.innerHTML = renderCalendarPageInner();
+  bindCalForm();
+}
+function prefetchAdjacentMonths(y, m) {
+  setTimeout(() => {
+    for (const delta of [-1, 1]) {
+      const [ay, am] = shiftMonth(y, m, delta);
+      if (!isMonthFresh(ay, am)) {
+        loadCalendarMonth(ay, am).catch(() => {});
+      }
+    }
+  }, 150);
+}
+function switchCalendarMonth(y, m) {
+  calViewYear = y;
+  calViewMonth = m;
+  const mk = monthKey(y, m);
+  const cached = getMonthEvents(y, m);
+  calEventsCache = cached;
+  calLoadedMonth = calMonthCache.has(mk) ? mk : "";
+  rerenderCalendarSlot(true);
+  const seq = ++calFetchSeq;
+  if (!isMonthFresh(y, m)) {
+    const prevJson = JSON.stringify(cached);
+    loadCalendarMonth(y, m).then((rows) => {
+      if (seq !== calFetchSeq) return;
+      if (y !== calViewYear || m !== calViewMonth) return;
+      if (JSON.stringify(rows) !== prevJson) {
+        rerenderCalendarSlot(true);
+      }
+    });
+  }
+  prefetchAdjacentMonths(y, m);
+}
+function buildMonthCells(y, m, selectedYmd, list, actionName) {
+  const firstDow = new Date(y, m - 1, 1).getDay();
+  const lead = (firstDow + 6) % 7;
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const prevDays = new Date(y, m - 1, 0).getDate();
+  const today = todayYmd();
+  const cells = [];
+  const makeCell = (cy, cm, cd, isOut) => {
+    const ymd = fmtYmd(cy, cm, cd);
+    const dow = new Date(cy, cm - 1, cd).getDay();
+    const isWknd = dow === 0 || dow === 6;
+    const lunar = getLunarInfo(cy, cm, cd);
+    const hol = CN_HOLIDAYS[ymd];
+    const term = CN_TERMS[ymd];
+    const evs = eventsOnDate(ymd, list);
+    const pills = [];
+    if (hol?.name) pills.push(`<span class="cal-pill is-holiday">★ ${esc(hol.name)}</span>`);
+    else if (term) pills.push(`<span class="cal-pill is-term">★ ${esc(term)}</span>`);
+    for (const ev of evs) {
+      if (pills.length >= 2) break;
+      const prefix = ev.event_time ? `${ev.event_time} ` : "";
+      pills.push(`<span class="cal-pill is-event${ev.scope_mode === "self" ? " is-self" : ""}">${esc(prefix + ev.title)}</span>`);
+    }
+    const badge = hol?.rest
+      ? '<i class="cal-badge is-rest">休</i>'
+      : hol?.work
+        ? '<i class="cal-badge is-work">班</i>'
+        : "";
+    const cls = [
+      "cal-cell",
+      isOut ? "is-out" : "",
+      isWknd ? "is-wknd" : "",
+      ymd === today ? "is-today" : "",
+      ymd === selectedYmd ? "is-selected" : "",
+    ].filter(Boolean).join(" ");
+    return `<button type="button" class="${cls}" data-action="${actionName}:${ymd}">
+      ${badge}
+      <span class="cal-day-wrap">
+        <span class="cal-day-num">${cd}</span>
+        ${lunar.text ? `<span class="cal-lunar${lunar.isFirst ? " is-month-first" : ""}">${esc(lunar.text)}</span>` : ""}
+      </span>
+      ${pills.length ? `<span class="cal-pills">${pills.join("")}</span>` : ""}
+    </button>`;
+  };
+  for (let i = lead - 1; i >= 0; i--) {
+    const pm = m === 1 ? 12 : m - 1;
+    const py = m === 1 ? y - 1 : y;
+    cells.push(makeCell(py, pm, prevDays - i, true));
+  }
+  for (let d = 1; d <= daysInMonth; d++) cells.push(makeCell(y, m, d, false));
+  const rem = (7 - (cells.length % 7)) % 7;
+  for (let d = 1; d <= rem; d++) {
+    const nm = m === 12 ? 1 : m + 1;
+    const ny = m === 12 ? y + 1 : y;
+    cells.push(makeCell(ny, nm, d, true));
+  }
+  return cells.join("");
+}
+function dailySegHtml(active) {
+  return `<div class="daily-seg" role="tablist" aria-label="日常">
+    <button type="button" role="tab" aria-selected="${active === "weather"}" class="${active === "weather" ? "active" : ""}" data-action="go:weather">天气</button>
+    <button type="button" role="tab" aria-selected="${active === "calendar"}" class="${active === "calendar" ? "active" : ""}" data-action="go:calendar">日历</button>
+  </div>`;
+}
+function renderCalendarPageInner() {
+  if (!calSelectedDate) calSelectedDate = todayYmd();
+  const [sy, sm, sd] = calSelectedDate.split("-").map(Number);
+  const selLunar = getLunarInfo(sy, sm, sd);
+  const selHol = CN_HOLIDAYS[calSelectedDate];
+  const selTerm = CN_TERMS[calSelectedDate];
+  const canPub = canPublishCalendar();
+  const canAdd = Boolean(me);
+  const dayEvents = eventsOnDate(calSelectedDate, calEventsCache);
+  const holBanner = (selHol || selTerm)
+    ? `<div class="flex" style="gap:6px;flex-wrap:wrap;">
+         ${selHol?.rest ? `<span class="cal-kind-tag is-rest">法定休${selHol.name ? " · " + esc(selHol.name) : ""}</span>` : ""}
+         ${selHol?.work ? `<span class="cal-kind-tag is-work">调休上班</span>` : ""}
+         ${selTerm ? `<span class="cal-kind-tag is-rest">节气 · ${esc(selTerm)}</span>` : ""}
+       </div>`
+    : "";
+  const eventsHtml = dayEvents.length
+    ? dayEvents.map((ev) => {
+        const canDel = Boolean(me && (me.role === "admin" || canModerate() || ev.author === me.id));
+        const isSelf = ev.scope_mode === "self";
+        const scopeText = ev.scope_label || (isSelf ? "仅自己可见" : "");
+        const timeText = ev.event_time ? ` ${ev.event_time}` : "";
+        return `<div class="cal-event-item">
+          <div class="stack cal-event-body" style="gap:4px;">
+            <div class="cal-event-title-row">
+              <span class="cal-kind-tag">${esc(CAL_KIND_LABEL[ev.kind] || "活动")}</span>
+              ${scopeText ? `<span class="cal-scope-tag${isSelf ? " is-self" : ""}">${esc(scopeText)}</span>` : ""}
+              <b>${esc(ev.title)}</b>
+            </div>
+            <small class="muted">${esc(ev.event_date + timeText)}${ev.end_date ? " 至 " + esc(ev.end_date) : ""}${ev.location ? " · " + esc(ev.location) : ""}${ev.author_name ? " · " + esc(ev.author_name) : ""}</small>
+            ${ev.note ? `<small class="cal-event-note">${esc(ev.note)}</small>` : ""}
+          </div>
+          ${canDel ? btn("cal-del:" + ev.id, "删除", "danger-btn") : ""}
+        </div>`;
+      }).join("")
+    : `<p class="muted" style="margin:4px 0;">当天暂无待办或活动</p>`;
+  const pscope = publishScope();
+  const scopeOptions = canPub
+    ? [
+        `<option value="all">${pscope === "all" || me?.role === "admin" ? "全体可见" : "管理范围内全体"}</option>`,
+        ...(me?.role === "admin" || pscope === "all" || pscope === "grade" ? [`<option value="grade">指定年级</option>`] : []),
+        `<option value="class">指定班级</option>`,
+        ...(me?.role === "admin" ? [`<option value="teachers">所有老师</option>`, `<option value="admins">所有管理员</option>`] : []),
+        `<option value="self">仅自己可见</option>`,
+      ].join("")
+    : "";
+  const formHtml = canAdd && calShowForm
+    ? `<form id="cal-form" class="card stack" style="gap:10px;padding:14px;">
+         <label>${canPub ? "待办/活动标题" : "个人待办内容"}<input name="title" maxlength="60" required placeholder="${canPub ? "例如：高二阶段考试 / 民族团结主题班会" : "例如：交数学作业 / 复习英语单词"}"></label>
+         <div class="grid-2" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;">
+           <label>开始日期<input name="event_date" type="date" required value="${esc(calSelectedDate)}"></label>
+           <label>具体时间（选填）<input name="event_time" type="time"></label>
+         </div>
+         <div class="grid-2" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;">
+           <label>结束日期（选填）<input name="end_date" type="date"></label>
+           <label>类型<select name="kind"><option value="activity">${canPub ? "活动" : "待办"}</option><option value="exam">考试</option><option value="holiday">放假</option><option value="meeting">会议</option></select></label>
+         </div>
+         ${
+           canPub
+             ? `<label>可见范围<select name="scope_mode" id="cal-scope-mode">${scopeOptions}</select></label>
+                <div id="cal-scope-extra" class="grid-2" style="display:none;grid-template-columns:1fr 1fr;gap:8px;">
+                  <label id="cal-scope-grade-wrap">年级<select name="scope_grade" id="cal-scope-grade"></select></label>
+                  <label id="cal-scope-room-wrap">班级<select name="scope_room" id="cal-scope-room"></select></label>
+                </div>`
+             : `<input type="hidden" name="scope_mode" value="self"><small class="muted">仅自己可见（个人待办）</small>`
+         }
+         <label>地点（选填）<input name="location" maxlength="40" placeholder="如：报告厅 / 教室"></label>
+         <label>备注（选填）<input name="note" maxlength="200" placeholder="简短说明"></label>
+         <div class="flex" style="justify-content:flex-end;">
+           ${btn("cal-toggle-form", "取消", "soft")}
+           <button type="submit" class="primary" ${calSubmitting ? "disabled" : ""}>${calSubmitting ? "保存中…" : "保存"}</button>
+         </div>
+       </form>`
+    : "";
+  return `<div class="cal-layout">
+    <section class="card cal-apple-card stack" style="gap:6px;">
+      <div class="cal-apple-head">
+        <button type="button" class="cal-month-btn" data-action="cal-open-ym" aria-label="快速选择年份和月份">
+          <h2>${CN_MONTH_NAMES[calViewMonth - 1]}</h2>
+          <span>${calViewYear}年</span>
+          <span class="cal-ym-caret" aria-hidden="true">▾</span>
+        </button>
+        <div class="cal-nav">
+          <button type="button" data-action="cal-prev" aria-label="上个月">‹</button>
+          <button type="button" data-action="cal-today">今天</button>
+          <button type="button" data-action="cal-next" aria-label="下个月">›</button>
+        </div>
+      </div>
+      <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="is-wknd">六</span><span class="is-wknd">日</span></div>
+      <div class="cal-grid">${buildMonthCells(calViewYear, calViewMonth, calSelectedDate, calEventsCache, "cal-pick")}</div>
+    </section>
+    <section class="card stack" style="gap:12px;">
+      <div class="flex" style="justify-content:space-between;align-items:flex-start;gap:8px;">
+        <div class="stack" style="gap:2px;">
+          <h2 style="margin:0;font-size:18px;">${sm}月${sd}日</h2>
+          <small class="muted">${sy}年${selLunar.full ? " · " + esc(selLunar.full) : ""}</small>
+        </div>
+        ${canAdd ? btn("cal-toggle-form", calShowForm ? "收起" : `${icon("plus")}${canPub ? "添加活动" : "添加待办"}`, "soft") : ""}
+      </div>
+      ${holBanner}
+      ${formHtml}
+      <div class="stack" style="gap:8px;">${eventsHtml}</div>
+    </section>
+  </div>`;
+}
+async function calendarView(rev) {
+  if (!calSelectedDate) calSelectedDate = todayYmd();
+  calEventsCache = getMonthEvents(calViewYear, calViewMonth);
+  const mk = monthKey(calViewYear, calViewMonth);
+  calLoadedMonth = calMonthCache.has(mk) ? mk : "";
+  shell("weather", `<div class="stack">${dailySegHtml("calendar")}<div id="calendar-page-root">${renderCalendarPageInner()}</div></div>`, { title: "日常", back: "home" });
+  bindCalForm();
+  const prevJson = JSON.stringify(calEventsCache);
+  const seq = ++calFetchSeq;
+  if (!isMonthFresh(calViewYear, calViewMonth)) {
+    const rows = await loadCalendarMonth(calViewYear, calViewMonth);
+    if (rev !== undefined && rev !== revision) return;
+    if (seq === calFetchSeq && JSON.stringify(rows) !== prevJson) {
+      rerenderCalendarSlot(true);
+    }
+  }
+  prefetchAdjacentMonths(calViewYear, calViewMonth);
+}
+function syncCalScopeFields(form) {
+  const modeSel = form.querySelector("#cal-scope-mode");
+  const extra = form.querySelector("#cal-scope-extra");
+  const gWrap = form.querySelector("#cal-scope-grade-wrap");
+  const rWrap = form.querySelector("#cal-scope-room-wrap");
+  const gSel = form.querySelector("#cal-scope-grade");
+  const rSel = form.querySelector("#cal-scope-room");
+  if (!modeSel || !extra) return;
+  const mode = modeSel.value;
+  if (mode !== "grade" && mode !== "class") {
+    extra.style.display = "none";
+    return;
+  }
+  extra.style.display = "grid";
+  gWrap.style.display = "";
+  rWrap.style.display = mode === "class" ? "" : "none";
+  const applyGroups = (list) => {
+    if (!list.length) return;
+    const grades = [...new Set(list.map((x) => x.grade).filter(Boolean))];
+    const prevG = gSel.value || calFormDraft?.scope_grade || me?.grade || grades[0] || "";
+    gSel.innerHTML = opts(grades);
+    if (grades.includes(prevG)) gSel.value = prevG;
+    const fillRooms = () => {
+      const roomsList = list.filter((x) => x.grade === gSel.value).map((x) => x.room).filter(Boolean);
+      const prevR = rSel.value || calFormDraft?.scope_room || me?.room || roomsList[0] || "";
+      rSel.innerHTML = opts(roomsList);
+      if (roomsList.includes(prevR)) rSel.value = prevR;
+    };
+    fillRooms();
+    gSel.onchange = fillRooms;
+  };
+  if (calGroupsCache) {
+    applyGroups(calGroupsCache);
+  } else {
+    ensureCalGroups().then((list) => {
+      if (document.body.contains(form)) applyGroups(list);
+    });
+  }
+}
+function bindCalForm() {
+  const form = $("#cal-form");
+  if (!form) return;
+  if (calFormDraft) {
+    for (const [k, v] of Object.entries(calFormDraft)) {
+      const el = form.elements[k];
+      if (el && typeof v === "string") el.value = v;
+    }
+    calFormDraft = null;
+  }
+  const modeSel = form.querySelector("#cal-scope-mode");
+  if (modeSel) {
+    modeSel.onchange = () => syncCalScopeFields(form);
+    syncCalScopeFields(form);
+  }
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (calSubmitting) return;
+    const subBtn = form.querySelector('button[type="submit"]');
+    const fd = new FormData(form);
+    const scopeMode = String(fd.get("scope_mode") || "self");
+    const payload = {
+      title: String(fd.get("title") || "").trim(),
+      event_date: String(fd.get("event_date") || "").trim(),
+      end_date: String(fd.get("end_date") || "").trim(),
+      event_time: String(fd.get("event_time") || "").trim(),
+      kind: String(fd.get("kind") || "activity"),
+      location: String(fd.get("location") || "").trim(),
+      note: String(fd.get("note") || "").trim(),
+      scope_mode: scopeMode,
+      scope_grade: scopeMode === "grade" || scopeMode === "class" ? String(fd.get("scope_grade") || "").trim() : "",
+      scope_room: scopeMode === "class" ? String(fd.get("scope_room") || "").trim() : "",
+    };
+    if (!payload.title) return toast("请输入标题", true);
+    calSubmitting = true;
+    if (subBtn) { subBtn.disabled = true; subBtn.textContent = "保存中…"; }
+    try {
+      const created = await api("calendar", payload, "POST");
+      upsertEventIntoCache(created);
+      calShowForm = false;
+      calFormDraft = null;
+      const [ey, em] = payload.event_date.split("-").map(Number);
+      calSelectedDate = payload.event_date;
+      if (ey && em && (ey !== calViewYear || em !== calViewMonth)) {
+        calViewYear = ey;
+        calViewMonth = em;
+        calEventsCache = getMonthEvents(ey, em);
+      }
+      rerenderCalendarSlot(false);
+      loadCalendarMonth(calViewYear, calViewMonth, true).then(() => {
+        if (calViewYear === ey && calViewMonth === em) rerenderCalendarSlot(true);
+      });
+      toast(payload.scope_mode === "self" ? "已添加个人待办" : "已添加校历活动");
+    } catch (err) {
+      toast(err.message || "保存失败", true);
+    } finally {
+      calSubmitting = false;
+      if (subBtn && document.body.contains(subBtn)) {
+        subBtn.disabled = false;
+        subBtn.textContent = "保存";
+      }
+    }
+  };
+}
+
+async function weatherView(rev) {
   if (!weatherState && window.HLY_WEATHER) {
     weatherState = window.HLY_WEATHER.getCached();
   }
-  const body = `<div id="weather-page-root">${weatherPageInnerHtml(weatherState)}</div>`;
-  shell("weather", body, { title: "天气", back: "home" });
+  if (!student()) {
+    const body = `<div class="stack">${dailySegHtml("weather")}<div id="weather-page-root">${weatherPageInnerHtml(weatherState)}</div></div>`;
+    shell("weather", body, { title: "日常", back: "home" });
+    ensureWeatherLoaded();
+    return;
+  }
+  shell("weather", `<div class="stack">${dailySegHtml("weather")}${skeletonCardHtml(4)}</div>`, { title: "日常", back: "home" });
+  const st = await fetchAntiAddictionStatus();
+  if (rev !== undefined && rev !== revision) return;
+  if (st.applies && !st.allowed) {
+    shell("weather", `<div class="stack">${dailySegHtml("weather")}${renderAntiAddictionGuardHtml(st, "天气")}</div>`, {
+      title: "日常",
+      back: "home",
+    });
+    return;
+  }
+  const banner =
+    st.applies && st.enabled
+      ? `<div id="aa-usage-banner">${renderUsageBannerHtml(st)}</div>`
+      : "";
+  const body = `<div class="stack">${dailySegHtml("weather")}${banner}<div id="weather-page-root">${weatherPageInnerHtml(weatherState)}</div></div>`;
+  shell("weather", body, { title: "日常", back: "home" });
   ensureWeatherLoaded();
+  if (st.applies && st.enabled) {
+    startUsageHeartbeat("weather", rev, (blockedSt) => {
+      shell("weather", `<div class="stack">${dailySegHtml("weather")}${renderAntiAddictionGuardHtml(blockedSt, "天气")}</div>`, {
+        title: "日常",
+        back: "home",
+      });
+    });
+  }
 }
 
 function ensureWeatherLoaded(force = false) {
@@ -1837,10 +2893,8 @@ function openWeatherDialog() {
       <div class="flex">
         <div class="wd-head-copy">
           <b>${esc(data?.location || "上海金山")} · 一周天气</b>
-          <small class="muted">${s?.isFallback ? "离线演示示例数据" : "实时来源：Open-Meteo 免费气象接口"}</small>
         </div>
         <div class="space"></div>
-        <button type="button" class="link" data-w-refresh>刷新</button>
         <button type="button" class="link" data-dlg-close>关闭</button>
       </div>
       ${
@@ -1861,16 +2915,6 @@ function openWeatherDialog() {
     dlg.querySelectorAll("[data-dlg-close]").forEach((el) =>
       el.addEventListener("click", () => dlg.close()),
     );
-    const rf = dlg.querySelector("[data-w-refresh]");
-    if (rf) {
-      rf.addEventListener("click", async () => {
-        rf.textContent = "更新中…";
-        const fresh = await api.load(true);
-        weatherState = fresh;
-        paintWeatherSlots();
-        renderInner(fresh);
-      });
-    }
   };
 
   renderInner(weatherState);
@@ -1893,7 +2937,7 @@ function loginView() {
         <div class="login-brand-content">
           <img class="login-logo brand-emblem" src="/static/emblem.png" alt="上海市金山中学校徽" />
           <p class="login-eyebrow">上海市金山中学</p>
-          <h1>红柳云</h1>
+          <h1>石榴云</h1>
           <p class="login-subtitle">新疆籍学生智慧管理系统</p>
           <div id="login-weather-slot">${loginWeatherHtml()}</div>
           ${moodEnabled ? `<p class="login-mood"><span class="term-chip${mood.isTerm ? " is-term" : ""}">${esc(mood.chip)}</span><span>${esc(mood.line)}</span></p>` : ""}
@@ -1923,7 +2967,7 @@ function loginView() {
         }
       </form>
     </div>
-    <footer class="login-foot">红柳云 · 上海市金山中学新疆籍学生智慧管理系统 · <button type="button" class="foot-link" data-action="go:settings">设置</button></footer>
+    <footer class="login-foot">石榴云 · 上海市金山中学新疆籍学生智慧管理系统 · <button type="button" class="foot-link" data-action="go:settings">设置</button></footer>
   </div>`;
   updateModeButtons();
   ensureWeatherLoaded();
@@ -1932,23 +2976,27 @@ function loginView() {
 
 async function login(data) {
   me = await api("login", data);
+  lastAntiAddictionStatus = null;
   resetNavHistory();
+  connectLiveSocket();
   go(me.must_change ? "password" : "home");
 }
 
 /* ---------------- ② 首页 (学生端 / 教师管理员端) ---------------- */
+function heroSubMetaText() {
+  return student()
+    ? `上海市金山中学 · ${esc(me.grade + me.room) || "新疆籍"}`
+    : `上海市金山中学 · ${esc(me.department || role[me.role])}`;
+}
+
 function hero() {
   const mood = getAmbientMood();
   if (!weatherState && window.HLY_WEATHER) {
     weatherState = window.HLY_WEATHER.getCached();
   }
-  const subMeta = student()
-    ? `上海市金山中学 · ${esc(me.grade + me.room) || "新疆籍"}`
-    : `当前有 ${counts.pending} 条学生反馈待回复 · 已发布 ${counts.published} 篇内容`;
-  const subMood = moodEnabled ? (student() ? mood.line : mood.slotLine) : "";
-  const cta = student()
-    ? btn("go:write", `${icon("plus")}提交反馈`, "primary")
-    : btn("go:create/notice", `${icon("plus")}发布通知`, "primary");
+  const subMeta = heroSubMetaText();
+  const subMood = moodEnabled ? mood.line : "";
+  const cta = student() ? btn("go:write", `${icon("plus")}提交反馈`, "primary") : "";
   setTimeout(() => {
     ensureWeatherLoaded();
     preloadThemeAssets();
@@ -1965,29 +3013,37 @@ function hero() {
           <p class="hero-sub-meta">${subMeta}</p>
           ${subMood ? `<p class="hero-sub-mood">${esc(subMood)}</p>` : ""}
         </div>
-        <div class="hero-cta">${cta}</div>
+        ${cta ? `<div class="hero-cta">${cta}</div>` : ""}
       </div>
       <div id="hero-advice-slot">${heroAdviceHtml()}</div>
     </div>
   </div>`;
 }
 
-async function home(rev) {
-  const [posts, other] = await Promise.all([
-    api(student() ? "posts?state=todo&limit=5" : "posts?limit=5"),
-    api(
-      student() ? "posts?kind=news&limit=4" : "messages?pending=true&limit=4",
-    ),
-  ]);
-  if (rev !== revision) return;
+function buildQuickActionItems() {
+  const canManageAccounts = canManage();
+  const quickItems = [];
+  if (canPublishNotice()) quickItems.push(["notice", "发布通知", "推送公告与附件", "create/notice", "megaphone"]);
+  if (canPublishNews()) quickItems.push(["news", "发布资讯", "图文动态与文件", "create/news", "news"]);
+  if (canPublishForm()) quickItems.push(["form", "发布填报/问卷", "收集表、问卷与文件", "create/form", "form"]);
+  if (canNotifyIndividual()) quickItems.push(["feedback", "发布反馈", "定向通知或答复", "create/feedback", "feedback"]);
+  if (me && me.role === "admin") quickItems.push(["admin-chat", "管理员群聊", "内部实时协作沟通", "admin-chat", "chat"]);
+  if (canModerate()) quickItems.push(["moderation", "信息管理", "全站审核与统筹删除", "moderation", "shield"]);
+  if (canManageAccounts) quickItems.push(["accounts", "账号管理", "导入/重置/停用", "accounts", "accounts"]);
+  if (canAntiAddiction()) quickItems.push(["anti-addiction", "防沉迷管控", "学生时段与时长管控", "anti-addiction", "clock"]);
+  return quickItems;
+}
 
-  let topArea = "";
+function buildHomeTopArea() {
   if (student()) {
-    topArea = `<section class="metrics-grid">
+    const nNotices = Number(counts.notices || 0);
+    const nFeedback = Number(counts.feedback || 0);
+    const nPending = Number(counts.pending || 0);
+    const kpis = `<section class="metrics-grid">
       ${[
-        ["notice/new", "未读通知", counts.notices, "查看通知 →"],
-        ["feedback/new", "未读反馈", counts.feedback, "去查看 →"],
-        ["tools/new", "待填项目", counts.pending, "去填报 →"],
+        ["notice/new", "未读通知", nNotices, "查看通知 →"],
+        ["feedback/new", "未读反馈", nFeedback, "去查看 →"],
+        ["tools/new", "待填项目", nPending, "去填报 →"],
       ]
         .map(([target, title, n, foot]) =>
           btn(
@@ -2003,55 +3059,105 @@ async function home(rev) {
         )
         .join("")}
     </section>`;
-  } else {
-    const canManageAccounts = canManage();
-    const kpis = `<section class="metrics-grid">
-      ${btn(
-        "go:posts",
-        `<div class="metric-top"><span>已发布内容</span><span class="badge">全部</span></div>
-         <strong>${counts.published}</strong>
-         <div class="metric-foot"><span>含通知、资讯与问卷</span><span>查看记录 →</span></div>`,
-        "metric-card",
-      )}
-      ${btn(
-        "go:feedback",
-        `<div class="metric-top"><span>待回复反馈</span><span class="badge ${counts.pending > 0 ? "notice" : ""}">${counts.pending > 0 ? "待处理" : "已清空"}</span></div>
-         <strong>${counts.pending}</strong>
-         <div class="metric-foot"><span>学生私信反馈</span><span>去处理 →</span></div>`,
-        "metric-card" + (counts.pending > 0 ? " is-active" : ""),
-      )}
-      ${btn(
-        canManageAccounts ? "go:accounts" : "go:password",
-        `<div class="metric-top"><span>${canManageAccounts ? "账号与权限" : "安全设置"}</span><span class="badge">${role[me.role]}</span></div>
-         <strong class="metric-text">${canManageAccounts ? "账号管理" : "修改密码"}</strong>
-         <div class="metric-foot"><span>${canManageAccounts ? "导入名单 · 批量启停" : "更新登录密码"}</span><span>进入 →</span></div>`,
-        "metric-card",
-      )}
-    </section>`;
+    const quickItems = buildQuickActionItems().filter(
+      ([k]) => !["anti-addiction"].includes(k) || canAntiAddiction(),
+    );
+    if (quickItems.length && (canPublish() || canNotifyIndividual())) {
+      quickItems.push(["posts", "我发布的", "已发通知与定时任务", "posts", "calendar"]);
+    }
+    const quick = quickItems.length
+      ? `<section class="quick-grid" data-count="${quickItems.length}">
+          ${quickItems
+            .map(([k, title, desc, target, ic]) =>
+              btn(
+                "go:" + target,
+                `<span class="quick-glyph">${icon(ic)}</span>
+                 <span><b>${title}</b><small>${desc}</small></span>`,
+                "quick-tile " + k,
+              ),
+            )
+            .join("")}
+        </section>`
+      : "";
+    return kpis + quick;
+  }
+  const canManageAccounts = canManage();
+  const nPublished = Number(counts.published || 0);
+  const nPending = Number(counts.pending || 0);
+  const nStaffNotices = Number(counts.notices || 0);
+  const staffNoticeStrip = nStaffNotices > 0
+    ? btn(
+        "go:notice/inbox",
+        `${icon("notice")}<span>收到 <b>${nStaffNotices}</b> 条未读通知</span><span class="space"></span><span>查看 →</span>`,
+        "unread-notice-strip",
+      )
+    : "";
+  const kpis = `<section class="metrics-grid">
+    ${btn(
+      "go:posts",
+      `<div class="metric-top"><span>已发布内容</span><span class="badge">全部</span></div>
+       <strong>${nPublished}</strong>
+       <div class="metric-foot"><span>含通知、资讯与问卷</span><span>查看记录 →</span></div>`,
+      "metric-card",
+    )}
+    ${btn(
+      "go:feedback",
+      `<div class="metric-top"><span>待回复反馈</span><span class="badge ${nPending > 0 ? "notice" : ""}">${nPending > 0 ? "待处理" : "已清空"}</span></div>
+       <strong>${nPending}</strong>
+       <div class="metric-foot"><span>学生私信反馈</span><span>去处理 →</span></div>`,
+      "metric-card" + (nPending > 0 ? " is-active" : ""),
+    )}
+    ${btn(
+      canManageAccounts ? "go:accounts" : "go:password",
+      `<div class="metric-top"><span>${canManageAccounts ? "账号与权限" : "安全设置"}</span><span class="badge">${role[me.role]}</span></div>
+       <strong class="metric-text">${canManageAccounts ? "账号管理" : "修改密码"}</strong>
+       <div class="metric-foot"><span>${canManageAccounts ? "导入名单 · 批量启停" : "更新登录密码"}</span><span>进入 →</span></div>`,
+      "metric-card",
+    )}
+  </section>`;
 
-    const quickItems = [
-      ["notice", "发布通知", "推送公告与附件", "create/notice", "megaphone"],
-      ["news", "发布资讯", "图文动态与文件", "create/news", "news"],
-      ["form", "发布填报/问卷", "收集表、问卷与文件", "create/form", "form"],
-      ["feedback", "发布反馈", "定向通知或答复", "create/feedback", "feedback"],
+  const quickItems = buildQuickActionItems().filter(([k]) => k !== "accounts");
+  if (!quickItems.length) {
+    quickItems.push(
       canManageAccounts
         ? ["accounts", "账号管理", "导入/重置/停用", "accounts", "accounts"]
         : ["key", "修改密码", "管理登录口令", "password", "key"],
-    ];
-    const quick = `<section class="quick-grid">
-      ${quickItems
-        .map(([k, title, desc, target, ic]) =>
-          btn(
-            "go:" + target,
-            `<span class="quick-glyph">${icon(ic)}</span>
-             <span><b>${title}</b><small>${desc}</small></span>`,
-            "quick-tile " + k,
-          ),
-        )
-        .join("")}
-    </section>`;
-    topArea = kpis + quick;
+    );
   }
+  const quick = `<section class="quick-grid" data-count="${quickItems.length}">
+    ${quickItems
+      .map(([k, title, desc, target, ic]) =>
+        btn(
+          "go:" + target,
+          `<span class="quick-glyph">${icon(ic)}</span>
+           <span><b>${title}</b><small>${desc}</small></span>`,
+          "quick-tile " + k,
+        ),
+      )
+      .join("")}
+  </section>`;
+  return staffNoticeStrip + kpis + quick;
+}
+
+async function home(rev, countsPromise = null) {
+  const skBento = `<div class="bento-grid">
+    ${section(student() ? "我的待办" : "最近发布", student() ? "todo" : "posts", skeletonRows(3))}
+    ${section(student() ? "最新资讯" : "学生反馈", student() ? "news" : "feedback", skeletonRows(3))}
+  </div>`;
+  shell(
+    "home",
+    `${hero()}<div id="home-top">${buildHomeTopArea()}</div><div id="home-bento">${skBento}</div>`,
+    { title: "首页" },
+  );
+
+  const [, posts, other] = await Promise.all([
+    countsPromise || Promise.resolve(counts),
+    api(student() ? "posts?state=todo&limit=5" : "posts?limit=5"),
+    student()
+      ? api("posts?kind=news&limit=4").catch((err) => (err.status === 403 ? { _blocked: true } : Promise.reject(err)))
+      : api("messages?pending=true&limit=4"),
+  ]);
+  if (rev !== revision) return;
 
   const bento = `<div class="bento-grid">
     ${section(
@@ -2064,7 +3170,9 @@ async function home(rev) {
         ? section(
             "最新资讯",
             "news",
-            other.map((p) => postRow(p, "home")).join(""),
+            other && other._blocked
+              ? empty("今日资讯浏览已受限", "点击右上角查看详情")
+              : other.map((p) => postRow(p, "home")).join(""),
           )
         : section(
             "学生反馈",
@@ -2074,7 +3182,17 @@ async function home(rev) {
     }
   </div>`;
 
-  shell("home", hero() + topArea + bento, { title: "首页" });
+  const topEl = $("#home-top");
+  const bentoEl = $("#home-bento");
+  if (topEl && bentoEl) {
+    const subEl = $(".hero-sub-meta");
+    if (subEl) subEl.innerHTML = heroSubMetaText();
+    topEl.innerHTML = buildHomeTopArea();
+    bentoEl.innerHTML = bento;
+    syncNavBadges();
+  } else {
+    shell("home", hero() + buildHomeTopArea() + bento, { title: "首页" });
+  }
 }
 
 /* ---------------- ③ 个人中心 & 修改密码 ---------------- */
@@ -2093,8 +3211,10 @@ function profile() {
       ${modeSegmented(false)}
     </div>
     <div class="flex" style="padding-top:8px;border-top:1px solid var(--border-color);">
+      ${me.role === "admin" ? btn("go:admin-chat", `${icon("chat")}<span>管理员群聊</span>`, "soft") : ""}
       ${canManage() ? btn("go:accounts", `${icon("accounts")}<span>账号管理</span>`, "soft") : ""}
       ${canModerate() ? btn("go:moderation", `${icon("shield")}<span>信息管理</span>`, "soft") : ""}
+      ${canAntiAddiction() ? btn("go:anti-addiction", `${icon("clock")}<span>防沉迷</span>`, "soft") : ""}
       ${btn("go:settings", `${icon("settings")}<span>设置</span>`, "soft")}
       ${btn("go:password", "修改密码", "soft")}
       ${btn("logout", "退出登录", "danger-btn")}
@@ -2119,8 +3239,8 @@ function passwordView() {
   <form class="card stack" id="password">
     <h2>${me.must_change ? "首次登录，请修改临时密码" : "设置新密码"}</h2>
     ${pwdField("原密码", "old", 'required autocomplete="current-password" enterkeyhint="next"')}
-    ${pwdField("新密码（至少 10 位）", "new", 'required minlength="10" maxlength="128" placeholder="至少 10 位，且不同于原密码" autocomplete="new-password" enterkeyhint="next"')}
-    ${pwdField("确认新密码", "confirm", 'required minlength="10" maxlength="128" autocomplete="new-password" enterkeyhint="done"')}
+    ${pwdField("新密码（至少 6 位）", "new", 'required minlength="6" maxlength="128" placeholder="至少 6 位，且不同于原密码" autocomplete="new-password" enterkeyhint="next"')}
+    ${pwdField("确认新密码", "confirm", 'required minlength="6" maxlength="128" autocomplete="new-password" enterkeyhint="done"')}
     <div class="flex">
       <button type="submit" class="primary">修改并重新登录</button>
       ${btn("logout", "退出登录", "soft")}
@@ -2134,58 +3254,44 @@ function passwordView() {
 }
 
 /* ---------------- ③-b 设置与关于 ---------------- */
+let appVersion = "1.7.13";
 function aboutView() {
   root.innerHTML = `
   <main class="hly-about">
-    <div class="about-wrap">
-      <header class="about-bar">
-        ${btn("close-about", `${icon("back")}<span>返回设置</span>`, "back-btn", 'aria-label="返回设置"')}
-        <b>关于</b>
-        <span class="space"></span>
-        ${btn("mode", modeIcon(), "mode-btn")}
-      </header>
-
-      <section class="about-hero">
-        <div class="hero-campus-bg" aria-hidden="true"></div>
-        <div class="about-hero-inner">
-          <div class="about-hero-head">
-            <span class="about-logo-badge">
-              <img width="44" height="44" src="/static/about-logo.svg" alt="红柳云">
-            </span>
-            <div class="about-hero-titles">
-              <div class="about-kicker">上海市金山中学 · 红柳云</div>
-              <h1>学生智慧管理系统</h1>
-              <p class="about-version">v1.4</p>
-            </div>
-          </div>
-          <p class="about-intro">本系统致力于通过数字化、信息化与智能化技术，构建高效、便捷、安全的学生综合管理平台。系统集学生信息管理、考勤记录、通知发布、活动管理及数据统计等功能于一体，优化日常管理流程，提升校园管理效率，推动学生管理工作的数字化转型。</p>
+    <header>
+      <button type="button" class="about-back" data-action="close-about" aria-label="返回设置">${icon("back")}<span>关于</span></button>
+      <span class="space"></span>
+      ${btn("mode", modeIcon(), "mode-btn")}
+    </header>
+    <article>
+      <img class="about-logo" width="52" height="52" src="/static/about-logo.svg" alt="石榴云">
+      <h1>石榴云 · 学生智慧管理系统</h1>
+      <p lang="en">Smart Student Management System · v${esc(appVersion)}</p>
+      <p class="about-intro">本系统致力于通过数字化、信息化与智能化技术，构建高效、便捷、安全的学生综合管理平台。系统集学生信息管理、通知发布、日常生活及数据统计等功能于一体，优化日常管理流程，提升校园管理效率，推动学生管理工作的数字化转型。</p>
+      <p><b>策划</b>　28届王睿 罗玉英老师</p>
+      <p><b>作者</b>　28届武治宇 28届彭梓轩</p>
+      <small>由金山中学民族教育管理办公室监制</small>
+      <footer>
+        <h2>技术支持</h2>
+        <div class="credit-vendors-grid">
+          <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/python.svg" alt="Python"></span><b>Python</b></div>
+          <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/open-meteo.svg" alt="Open-Meteo"></span><b>Open-Meteo</b></div>
+          <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/fastapi.svg" alt="FastAPI"></span><b>FastAPI</b></div>
+          <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/sqlite.svg" alt="SQLite"></span><b>SQLite</b></div>
+          <div class="credit-vendor"><span class="credit-vendor-ico is-mono"><img src="/static/vendor/openai.svg" alt="ChatGPT"></span><b>OpenAI</b></div>
+          <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/gemini-color.svg" alt="Gemini"></span><b>Google</b></div>
+          <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/aliyun.svg" alt="阿里云"></span><b>阿里云</b></div>
+          <div class="credit-vendor"><span class="credit-vendor-ico is-mono"><img src="/static/vendor/github.svg" alt="GitHub"></span><b>GitHub</b></div>
         </div>
-      </section>
-
-      <section class="about-credits">
-        <p><b>策划</b>　28届王睿、罗玉英老师</p>
-        <p><b>作者</b>　28届武治宇、28届彭梓轩</p>
-        <small>由金山中学民族教育管理办公室监制</small>
-        <footer>
-          <h2>技术支持</h2>
-          <div class="credit-vendors-grid">
-            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/python.svg" alt="Python"></span><b>Python</b></div>
-            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/open-meteo.svg" alt="Open-Meteo"></span><b>Open-Meteo</b></div>
-            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/fastapi.svg" alt="FastAPI"></span><b>FastAPI</b></div>
-            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/sqlite.svg" alt="SQLite"></span><b>SQLite</b></div>
-            <div class="credit-vendor"><span class="credit-vendor-ico is-mono"><img src="/static/vendor/openai.svg" alt="ChatGPT"></span><b>OpenAI</b></div>
-            <div class="credit-vendor"><span class="credit-vendor-ico"><img src="/static/vendor/gemini-color.svg" alt="Gemini"></span><b>Google</b></div>
-          </div>
-        </footer>
-      </section>
-    </div>
+        <small class="about-icp">网站经工业和信息化部备案通过</small>
+      </footer>
+    </article>
   </main>`;
   updateModeButtons();
   window.scrollTo(0, 0);
 }
 
 function settingsView() {
-  preloadThemeAssets(true);
   const body = `
   <div class="settings-single-wrap">
     <section class="card stack">
@@ -2208,27 +3314,13 @@ function settingsView() {
         <div id="theme-desc-box" class="theme-desc-box" aria-live="polite">${themeIntroHtml(currentTheme)}</div>
       </div>
 
-      <div class="setting-row">
+      <button type="button" class="setting-row" data-action="go:settings/features">
         <div>
-          <b>装饰开关</b>
-          <small class="muted" style="display:block;">在全站页面底部展示淡淡的新疆风景</small>
+          <b>功能开关</b>
+          <small class="muted" id="feature-switches-summary" style="display:block;">${esc(featureSwitchesSummaryText())}</small>
         </div>
-        <button type="button" class="toggle-switch${mountainsEnabled ? " is-on" : ""}" role="switch" aria-checked="${mountainsEnabled}" data-action="toggle-mountains">
-          <span class="switch-state-text">${mountainsEnabled ? "已开启" : "已隐藏"}</span>
-          <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
-        </button>
-      </div>
-
-      <div class="setting-row">
-        <div>
-          <b>节气与昼夜寄语</b>
-          <small class="muted" style="display:block;">按北京时间展示二十四节气、校园节点与时段问候</small>
-        </div>
-        <button type="button" class="toggle-switch${moodEnabled ? " is-on" : ""}" role="switch" aria-checked="${moodEnabled}" data-action="toggle-mood">
-          <span class="switch-state-text">${moodEnabled ? "已开启" : "已关闭"}</span>
-          <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
-        </button>
-      </div>
+        ${icon("arrow")}
+      </button>
       <button type="button" class="setting-row" data-action="go:settings/about">
         <b>关于</b>${icon("arrow")}
       </button>
@@ -2256,30 +3348,106 @@ function settingsView() {
   }
 }
 
+function featureSwitchesView() {
+  const rowsHtml = FEATURE_SWITCHES.map((s) => {
+    const on = Boolean(s.get());
+    return `<div class="setting-row">
+      <div>
+        <b>${esc(s.title)}</b>
+        <small class="muted" style="display:block;">${esc(s.desc)}</small>
+      </div>
+      <button type="button" class="toggle-switch${on ? " is-on" : ""}" role="switch" aria-checked="${on}" data-action="${s.action}">
+        <span class="switch-state-text">${on ? s.onText : s.offText}</span>
+        <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
+      </button>
+    </div>`;
+  }).join("");
+  const body = `
+  <div class="settings-single-wrap">
+    <section class="card stack">
+      <div class="settings-head">
+        ${icon("palette")}
+        <div>
+          <h2>功能开关</h2>
+          <small class="muted" id="feature-switches-summary">${esc(featureSwitchesSummaryText())}</small>
+        </div>
+      </div>
+      ${rowsHtml}
+      <div class="flex" style="justify-content:flex-end;padding-top:6px;">
+        <button type="button" class="soft" data-action="reset-feature-switches">恢复默认</button>
+      </div>
+    </section>
+  </div>`;
+  if (!me) {
+    root.innerHTML = `
+    <div class="login-shell settings-guest-shell">
+      <div class="settings-guest-wrap">
+        <div class="settings-guest-bar">
+          ${btn("back:settings", `${icon("back")}<span>返回设置</span>`, "back-btn")}
+          <b>功能开关</b>
+          <span class="space"></span>
+          ${btn("mode", modeIcon(), "mode-btn")}
+        </div>
+        ${body}
+      </div>
+    </div>`;
+    updateModeButtons();
+    updateThemeButtons();
+  } else {
+    shell("settings", body, { title: "功能开关", back: "settings" });
+    updateThemeButtons();
+  }
+}
+
 /* ---------------- ④ 列表页 ---------------- */
-async function listing(page, filter, rev) {
+async function listing(page, filter, rev, countsPromise = null) {
   const msgs = page === "feedback" && (student() ? filter === "mine" : !filter);
   const full = ["posts", "todo"].includes(page);
   const path = page + (filter ? "/" + filter : "");
+  const studentHasPubForPage =
+    student() &&
+    ((page === "notice" && canPublishNotice()) ||
+      (page === "news" && canPublishNews()) ||
+      (page === "tools" && canPublishForm()));
 
   let controls = "";
-  if (!student() && !full) {
+  if (!full) {
     if (page === "tools") {
-      controls = `<div class="flex">${canPublish() ? btn("go:create/form", `${icon("plus")}发布填报/问卷`, "primary") : ""}${canModerate() ? btn("go:moderation", `${icon("shield")}信息管理`, "soft") : ""}</div>`;
-    } else if (canPublish() && page !== "feedback") {
+      controls = `<div class="flex">${canPublishForm() ? btn("go:create/form", `${icon("plus")}发布填报/问卷`, "primary") : ""}${canPublishForm() ? btn("go:scheduled/form", "定时发布", "soft") : ""}${canModerate() ? btn("go:moderation", `${icon("shield")}信息管理`, "soft") : ""}</div>`;
+    } else if (page === "notice" && canPublishNotice()) {
+      controls = `<div class="flex">${btn("go:create/notice", `${icon("plus")}发布${label[page]}`, "primary")}${btn("go:scheduled/notice", "定时发布", "soft")}</div>`;
+    } else if (page === "news" && canPublishNews()) {
+      controls = `<div class="flex">${btn("go:create/news", `${icon("plus")}发布${label[page]}`, "primary")}${btn("go:scheduled/news", "定时发布", "soft")}</div>`;
+    } else if (page === "feedback") {
+      const fbBtns = [];
+      if (student()) fbBtns.push(btn("go:write", `${icon("plus")}提交反馈`, "primary"));
+      if (canNotifyIndividual()) {
+        fbBtns.push(btn("go:create/feedback", `${icon("plus")}定向反馈`, student() ? "soft" : "primary"));
+      }
+      if (canModerate()) fbBtns.push(btn("go:moderation", `${icon("shield")}信息管理`, "soft"));
+      controls = fbBtns.length > 1 ? `<div class="flex">${fbBtns.join("")}</div>` : fbBtns[0] || "";
+    } else if (canPublish() && !["notice", "news"].includes(page)) {
       controls = btn("go:create/" + page, `${icon("plus")}发布${label[page]}`, "primary");
-    } else if (canModerate() && page === "feedback") {
-      controls = btn("go:moderation", `${icon("shield")}信息管理`, "soft");
     }
   }
-  if (student() && page === "feedback") {
-    controls = btn("go:write", `${icon("plus")}提交反馈`, "primary");
+
+  if (page === "posts" && (!student() || canPublish() || canNotifyIndividual())) {
+    controls = "";
   }
 
-  if (page === "posts" && !student()) {
-    controls = btn("go:scheduled", "定时发布记录", "soft");
-  }
-
+  const effectiveFilter =
+    !student() && page === "notice" && !canPublishNotice()
+      ? "inbox"
+      : !student() && page === "tools" && !canPublishForm()
+        ? "inbox"
+        : filter || "";
+  const isStaffInbox =
+    !student() &&
+    (page === "notice" || page === "tools") &&
+    effectiveFilter === "inbox";
+  const isStudentSent =
+    student() &&
+    ((studentHasPubForPage && effectiveFilter === "sent") || page === "posts");
   let tabs = [];
   if (page === "feedback") {
     tabs = student()
@@ -2292,11 +3460,35 @@ async function listing(page, filter, rev) {
           ["", "学生反馈"],
           ["sent", "已发布"],
         ];
-  } else if (student() && ["tools", "notice"].includes(page)) {
-    tabs = [
-      ["", "全部"],
-      ["new", page === "tools" ? "待填写" : "未读"],
-    ];
+  } else if (student() && ["tools", "notice", "news"].includes(page)) {
+    if (page === "news") {
+      tabs = studentHasPubForPage
+        ? [
+            ["", "全部资讯"],
+            ["sent", "我发布的"],
+          ]
+        : [];
+    } else {
+      tabs = [
+        ["", "全部"],
+        ["new", page === "tools" ? "待填写" : "未读"],
+        ...(studentHasPubForPage ? [["sent", "我发布的"]] : []),
+      ];
+    }
+  } else if (!student() && page === "notice") {
+    tabs = canPublishNotice()
+      ? [
+          ["", "我发布的"],
+          ["inbox", "收到的通知" + (counts.notices ? ` (${counts.notices})` : "")],
+        ]
+      : [["inbox", "收到的通知"]];
+  } else if (!student() && page === "tools") {
+    tabs = canPublishForm()
+      ? [
+          ["", "我发布的"],
+          ["inbox", "收到的填报" + (counts.forms_pending ? ` (${counts.forms_pending})` : "")],
+        ]
+      : [["inbox", "收到的填报" + (counts.forms_pending ? ` (${counts.forms_pending})` : "")]];
   }
 
   const headRow = `<div class="hero-row">
@@ -2317,34 +3509,96 @@ async function listing(page, filter, rev) {
     ${controls}
   </div>`;
 
-  const query = msgs
-    ? "messages?"
-    : full
-      ? "posts?" + (page === "todo" ? "state=todo" : "")
-      : "posts?kind=" +
-        page +
-        (filter === "new"
-          ? "&state=" + (page === "tools" ? "pending" : "unread")
-          : "");
-  const initialRows = await api(query);
-  if (rev !== revision) return;
-  const initialHtml =
-    initialRows.map((r) => (msgs ? messageRow(r, path) : postRow(r, path))).join("") ||
-    empty("暂无内容", "当前分类下还没有新的记录");
-  let before = initialRows.length ? initialRows[initialRows.length - 1].id : null;
+  const postsSeg =
+    page === "posts" && (!student() || canPublish() || canNotifyIndividual())
+      ? `<div class="daily-seg" role="tablist" aria-label="发布管理">
+           <button type="button" role="tab" aria-selected="true" class="active" data-action="go:posts">已发布</button>
+           <button type="button" role="tab" aria-selected="false" data-action="go:scheduled">定时发布</button>
+         </div>`
+      : "";
 
-  const body =
+  const skeletonBody =
+    (page === "news" && student() && !isStudentSent ? `<div id="aa-usage-banner"></div>` : "") +
     headRow +
+    postsSeg +
     `<section class="card card-flush">
-      ${tabs.length ? `<div class="tabs">${tabs.map(([k, t]) => btn("go:" + page + (k ? "/" + k : ""), t, (filter || "") === k ? "active" : "")).join("")}</div>` : ""}
-      <div id="rows">${initialHtml}</div>
-      <div id="more" style="padding:12px 16px;">${initialRows.length === 20 ? btn("more", "加载更多", "soft") : ""}</div>
+      ${tabs.length ? `<div class="tabs">${tabs.map(([k, t]) => btn("go:" + page + (k ? "/" + k : ""), t, effectiveFilter === k ? "active" : "")).join("")}</div>` : ""}
+      <div id="rows">${skeletonRows(5)}</div>
+      <div id="more" style="padding:12px 16px;"></div>
     </section>`;
 
-  shell(full ? "home" : page, body, {
+  shell(full ? "home" : page, skeletonBody, {
     title: label[page],
     back: full ? "home" : null,
   });
+
+  let aaStatus = null;
+  if (page === "news" && student() && !isStudentSent) {
+    aaStatus = await fetchAntiAddictionStatus();
+    if (rev !== revision) return;
+    if (aaStatus.applies && !aaStatus.allowed) {
+      shell("news", renderAntiAddictionGuardHtml(aaStatus, "资讯"), {
+        title: label[page],
+      });
+      return;
+    }
+    if (aaStatus.applies && aaStatus.enabled && $("#aa-usage-banner")) {
+      $("#aa-usage-banner").innerHTML = renderUsageBannerHtml(aaStatus);
+    }
+  }
+
+  const query = msgs
+    ? "messages?"
+    : page === "posts"
+      ? "posts?box=sent"
+      : page === "todo"
+        ? "posts?state=todo"
+        : isStaffInbox
+          ? `posts?kind=${page}&box=inbox`
+          : isStudentSent
+            ? `posts?kind=${page}&box=sent`
+            : "posts?kind=" +
+              page +
+              (filter === "new"
+                ? "&state=" + (page === "tools" ? "pending" : "unread")
+                : "");
+  const [, initialRows] = await Promise.all([
+    countsPromise || Promise.resolve(counts),
+    api(query),
+  ]);
+  if (rev !== revision) return;
+  if (!student() && page === "notice" && canPublishNotice()) {
+    const inboxTab = root.querySelector('[data-action="go:notice/inbox"]');
+    if (inboxTab) {
+      inboxTab.textContent =
+        "收到的通知" + (counts.notices ? ` (${counts.notices})` : "");
+    }
+  }
+  if (!student() && page === "tools") {
+    const inboxTab = root.querySelector('[data-action="go:tools/inbox"]');
+    if (inboxTab) {
+      inboxTab.textContent =
+        "收到的填报" + (counts.forms_pending ? ` (${counts.forms_pending})` : "");
+    }
+  }
+
+  if (page === "news" && student() && !isStudentSent && aaStatus && aaStatus.applies && aaStatus.enabled) {
+    startUsageHeartbeat("news", rev, (blockedSt) => {
+      shell("news", renderAntiAddictionGuardHtml(blockedSt, "资讯"), {
+        title: label[page],
+      });
+    });
+  }
+  const rowOpts = isStudentSent ? { inbox: false } : { inbox: isStaffInbox || student() };
+  const initialHtml =
+    initialRows.map((r) => (msgs ? messageRow(r, path) : postRow(r, path, rowOpts))).join("") ||
+    empty("暂无内容", "当前分类下还没有新的记录");
+  let before = initialRows.length ? initialRows[initialRows.length - 1].id : null;
+
+  if ($("#rows") && $("#more")) {
+    $("#rows").innerHTML = initialHtml;
+    $("#more").innerHTML = initialRows.length === 20 ? btn("more", "加载更多", "soft") : "";
+  }
 
   loadMore = async () => {
     if (!before) return;
@@ -2352,7 +3606,7 @@ async function listing(page, filter, rev) {
     if (rev !== revision) return;
     $("#rows").insertAdjacentHTML(
       "beforeend",
-      rows.map((r) => (msgs ? messageRow(r, path) : postRow(r, path))).join(""),
+      rows.map((r) => (msgs ? messageRow(r, path) : postRow(r, path, rowOpts))).join(""),
     );
     $("#more").innerHTML =
       rows.length === 20 ? btn("more", "加载更多", "soft") : "";
@@ -2360,22 +3614,42 @@ async function listing(page, filter, rev) {
   };
 }
 
-async function scheduledView(rev) {
-  const data = await api("scheduled-posts");
+async function scheduledView(rev, filterKind = "") {
+  const fk = ["notice", "news", "form"].includes(filterKind) ? filterKind : "";
+  const seg = `<div class="daily-seg" role="tablist" aria-label="发布管理">
+    <button type="button" role="tab" aria-selected="false" data-action="go:posts">已发布</button>
+    <button type="button" role="tab" aria-selected="true" class="active" data-action="go:scheduled">定时发布</button>
+  </div>`;
+  const filters = `<div class="flex" style="gap:8px;flex-wrap:wrap;">
+    ${btn("go:scheduled", "全部", fk === "" ? "primary" : "soft")}
+    ${btn("go:scheduled/notice", "通知", fk === "notice" ? "primary" : "soft")}
+    ${btn("go:scheduled/news", "资讯", fk === "news" ? "primary" : "soft")}
+    ${btn("go:scheduled/form", "填报/问卷", fk === "form" ? "primary" : "soft")}
+  </div>`;
+  shell("posts", `<div class="stack">${seg}${filters}${skeletonCardHtml(4)}</div>`, {
+    title: "定时发布记录",
+    back: "posts",
+  });
+  const raw = await api("scheduled-posts");
   if (rev !== revision) return;
+  const data = raw.filter((item) => {
+    if (!fk) return true;
+    if (fk === "form") return item.kind === "form" || item.kind === "survey";
+    return item.kind === fk;
+  });
   const rows = data.map((item) => `
     <section class="card stack">
       <h2>${esc(item.title)}</h2>
       <small class="muted">${esc(label[item.kind])} · ${date(item.due, true)}</small>
-      <div class="flex">
+      <div class="flex" style="flex-wrap:wrap;gap:8px;">
         <span class="state">${item.post ? "已发布" : item.error ? "发布失败" : "待发布"}</span>
         ${item.post
           ? btn("go:detail/" + item.post + "/scheduled", "查看详情", "soft")
-          : btn("cancel-schedule:" + item.id, item.error ? "移除记录" : "取消定时发布", "soft")}
+          : `${!item.error ? btn("edit-schedule:" + item.id, "修改", "soft") : ""}${btn("cancel-schedule:" + item.id, item.error ? "移除记录" : "删除", "danger-btn")}`}
       </div>
       ${item.error ? `<p class="red">${esc(item.error)}</p>` : ""}
     </section>`).join("");
-  shell("posts", `<div class="stack">${rows || '<p class="card muted">暂无定时发布记录</p>'}</div>`, {
+  shell("posts", `<div class="stack">${seg}${filters}${rows || '<p class="card muted">暂无定时发布记录</p>'}</div>`, {
     title: "定时发布记录",
     back: "posts",
   });
@@ -2584,7 +3858,19 @@ function renderFilteredResults(post) {
         : loadedResults.filter((r) => !r.read_at);
       bar.innerHTML = `<div class="filter-bar">
         <div class="filter-chips" role="tablist" aria-label="筛选收件状态">
-          ${chips.map(([k, t]) => btn("result-filter:" + k, `${t} <span class="chip-n">${countMap[k]}</span>`, "chip-btn" + (resultFilter === k ? " active" : ""))).join("")}
+          ${chips
+            .map(([k, t]) => {
+              const cntLabel =
+                k === "submitted" && hasQ && post.submitted > countMap.submitted
+                  ? `${countMap[k]}/${post.submitted}`
+                  : `${countMap[k]}`;
+              return btn(
+                "result-filter:" + k,
+                `${t} <span class="chip-n">${cntLabel}</span>`,
+                "chip-btn" + (resultFilter === k ? " active" : ""),
+              );
+            })
+            .join("")}
         </div>
         ${pendingTarget.length ? btn("copy-unsubmitted", `${icon("copy")}${hasQ ? `复制未交 (${pendingTarget.length})` : `复制未读 (${pendingTarget.length})`}`, "soft chip-copy") : `<span class="state done">当前已全部${hasQ ? "提交" : "已读"}</span>`}
       </div>`;
@@ -2665,6 +3951,125 @@ function updateAnswerProgress() {
         ? `还有 ${st.reqTotal - st.reqAnswered} 道必填题未完成，提交前会定位到对应题目`
         : `必填已全部完成（共答 ${st.answered}/${st.total} 题${st.skippedOpt ? `，${st.skippedOpt} 道选填未填` : ""}）· 实名提交后不可修改`;
   }
+}
+
+function attachDialogOutsideDismissFallback(dlg) {
+  if ("closedBy" in HTMLDialogElement.prototype) return;
+  const outside = (e) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let pressedOutside = false;
+  dlg.addEventListener("pointerdown", (e) => {
+    pressedOutside = outside(e);
+  });
+  dlg.addEventListener("pointerup", (e) => {
+    if (pressedOutside && outside(e)) dlg.close("");
+  });
+}
+
+function confirmPublishModal({
+  kind = "notice",
+  kindLabel = "通知",
+  title = "",
+  audienceLabel = "",
+  total = 0,
+  unit = "名学生",
+  mediaCount = 0,
+  publishAt = null,
+} = {}) {
+  return new Promise((resolve) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "confirm-dialog publish-confirm-dialog";
+    dlg.setAttribute("closedby", "any");
+    dlg.setAttribute("aria-labelledby", "pub-confirm-title");
+    dlg.innerHTML = `<form method="dialog" class="stack">
+      <div class="pub-confirm-head">
+        <h2 id="pub-confirm-title">${publishAt ? "确认定时发布" : "确认发布内容"}</h2>
+        <button type="submit" value="cancel" class="icon-close" aria-label="关闭">${icon("close")}</button>
+      </div>
+      <div class="pub-confirm-title-box">
+        <span class="badge ${esc(kind)}">${esc(kindLabel)}</span>
+        <strong>${esc(title || "未命名内容")}</strong>
+      </div>
+      <div class="pub-confirm-meta">
+        <div>
+          <small>接收范围</small>
+          <b>${esc(audienceLabel || "选定范围")}</b>
+        </div>
+        <div>
+          <small>预计送达</small>
+          <b class="tabular">${total} ${esc(unit)}</b>
+        </div>
+        <div>
+          <small>附件数量</small>
+          <b>${mediaCount > 0 ? `${mediaCount} 个附件` : "无附件"}</b>
+        </div>
+        <div>
+          <small>发送方式</small>
+          <b>${publishAt ? date(publishAt, true) : "立即发送"}</b>
+        </div>
+      </div>
+      <p class="pub-confirm-note">${
+        publishAt
+          ? "已设定的内容将在到达北京时间后自动发送给以上接收成员，发布前可在「定时发布记录」中取消。"
+          : "确认发布后，系统将立即向以上接收成员推送该内容。"
+      }</p>
+      <div class="flex" style="justify-content:flex-end;">
+        <button type="submit" value="cancel" class="outline-btn" autofocus>返回修改</button>
+        <button type="submit" value="confirm" class="primary">${publishAt ? "确认定时发布" : "确认发布"}</button>
+      </div>
+    </form>`;
+    attachDialogOutsideDismissFallback(dlg);
+    let settled = false;
+    dlg.addEventListener("close", () => {
+      if (settled) return;
+      settled = true;
+      const ok = dlg.returnValue === "confirm";
+      dlg.returnValue = "";
+      dlg.remove();
+      resolve(ok);
+    }, { once: true });
+    document.body.appendChild(dlg);
+    dlg.showModal();
+  });
+}
+
+function confirmActionModal({
+  title = "确认操作",
+  message = "",
+  confirmText = "确认",
+  danger = false,
+} = {}) {
+  return new Promise((resolve) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "confirm-dialog";
+    dlg.setAttribute("closedby", "any");
+    dlg.setAttribute("aria-labelledby", "confirm-modal-title");
+    dlg.innerHTML = `<form method="dialog" class="stack">
+      <div class="flex" style="justify-content:space-between;">
+        <h2 id="confirm-modal-title">${esc(title)}</h2>
+        <button type="submit" value="cancel" class="icon-close" aria-label="关闭">${icon("close")}</button>
+      </div>
+      <p class="muted" style="line-height:1.65;">${esc(message)}</p>
+      <div class="flex" style="justify-content:flex-end;">
+        <button type="submit" value="cancel" class="outline-btn" autofocus>取消</button>
+        <button type="submit" value="confirm" class="${danger ? "danger-btn" : "primary"}">${esc(confirmText)}</button>
+      </div>
+    </form>`;
+    attachDialogOutsideDismissFallback(dlg);
+    let settled = false;
+    dlg.addEventListener("close", () => {
+      if (settled) return;
+      settled = true;
+      const ok = dlg.returnValue === "confirm";
+      dlg.returnValue = "";
+      dlg.remove();
+      resolve(ok);
+    }, { once: true });
+    document.body.appendChild(dlg);
+    dlg.showModal();
+  });
 }
 
 function openAnswerReviewDialog() {
@@ -2769,27 +4174,62 @@ function applyAnswerDraft(form, data) {
 }
 
 async function detail(id, back, rev) {
-  const p = await api("posts/" + id);
+  const backHead = (back || "home").split("/")[0];
+  const guessTab = ["news", "notice", "tools", "feedback"].includes(backHead) ? backHead : "home";
+  shell(guessTab, skeletonCardHtml(5), { title: "内容详情", back });
+  let p;
+  try {
+    p = await api("posts/" + id);
+  } catch (err) {
+    if (student() && err.status === 403 && rev === revision) {
+      const st = await fetchAntiAddictionStatus().catch(() => null);
+      if (rev !== revision) return;
+      if (st && st.applies && !st.allowed) {
+        shell("news", renderAntiAddictionGuardHtml(st, "资讯"), {
+          title: "资讯详情",
+          back,
+        });
+        return;
+      }
+    }
+    throw err;
+  }
   if (rev !== revision) return;
-  if (student() && !p.read_at) {
-    await api("posts/" + id + "/read", {}).catch(() => {});
+  let aaStatus = null;
+  if (student() && p.kind === "news") {
+    aaStatus = await fetchAntiAddictionStatus();
     if (rev !== revision) return;
+    if (aaStatus.applies && !aaStatus.allowed) {
+      shell("news", renderAntiAddictionGuardHtml(aaStatus, "资讯"), {
+        title: "资讯详情",
+        back,
+      });
+      return;
+    }
+  }
+  if (Number(p.is_recipient) === 1 && !p.read_at) {
+    api("posts/" + id + "/read", {})
+      .then(() => {
+        api("home").then((c) => { counts = c; syncNavBadges(); }).catch(() => {});
+      })
+      .catch(() => {});
   }
   current = p;
   loadedResults = [];
-  resultFilter = "all";
+  resultFilter = p.questions.length > 0 && p.submitted > 0 ? "submitted" : "all";
 
   const filesHtml = renderMediaAttachments(p.media);
   const closed = p.deadline && p.deadline <= Date.now() / 1000;
   const questions = p.questions
     .map((q, i) => questionHtml(q, i, p.answers))
     .join("");
-  const canFill = student() && questions && !closed && !p.sent_at;
+  const isRecipient = Number(p.is_recipient) === 1;
+  const canFill = isRecipient && questions && !closed && !p.sent_at;
   const answerScope = `answer:${id}:${p.revision}`;
   const draft = canFill ? loadDraft(answerScope) : null;
 
   const fill =
-    student() && questions
+    isRecipient && questions
       ? `<form class="card stack form-card" id="answer" data-draft-scope="${answerScope}">
           <div class="flex" style="justify-content:space-between;">
             <div>
@@ -2819,7 +4259,7 @@ async function detail(id, back, rev) {
   const readPct = p.total ? Math.round((p.reads / p.total) * 100) : 0;
   const subPct = p.total ? Math.round((p.submitted / p.total) * 100) : 0;
 
-  const results = !student() && canViewSummary()
+  const results = canViewSummary() && (p.author === me.id || canModerate())
     ? `<section class="card stack">
         <div class="flex" style="justify-content:space-between;">
           <h2>收件与统计概况</h2>
@@ -2848,9 +4288,14 @@ async function detail(id, back, rev) {
       </section>`
     : "";
 
-  const canEditPost = canPublish() && p.author === me.id;
+  const canEditPost = canPublishKind(p.kind) && p.author === me.id;
   const canModifyPost = canEditPost || canModerate();
+  const aaBanner =
+    student() && p.kind === "news" && aaStatus && aaStatus.applies && aaStatus.enabled
+      ? `<div id="aa-usage-banner">${renderUsageBannerHtml(aaStatus)}</div>`
+      : "";
   const body = `
+    ${aaBanner}
     <article class="card article-card">
       <div class="flex" style="justify-content:space-between;align-items:flex-start;">
         <div class="flex">
@@ -2882,26 +4327,54 @@ async function detail(id, back, rev) {
     if (draft) applyAnswerDraft($("#answer"), draft.data);
     updateAnswerProgress();
   }
+  if (student() && p.kind === "news" && aaStatus && aaStatus.applies && aaStatus.enabled) {
+    startUsageHeartbeat("news", rev, (blockedSt) => {
+      shell("news", renderAntiAddictionGuardHtml(blockedSt, "资讯"), {
+        title: "资讯详情",
+        back,
+      });
+    });
+  }
 
   let offset = 0;
+  let loadingMore = false;
   loadMore = async () => {
-    const rows = await api("posts/" + id + "/results?offset=" + offset);
-    if (rev !== revision) return;
-    loadedResults = loadedResults.concat(rows);
-    if ($("#summary-charts")) {
-      $("#summary-charts").innerHTML = renderSummaryCharts(p, loadedResults);
+    if (loadingMore) return;
+    loadingMore = true;
+    try {
+      const rows = await api("posts/" + id + "/results?offset=" + offset);
+      if (rev !== revision) return;
+      const seen = new Set(loadedResults.map((r) => r.username));
+      const fresh = rows.filter((r) => !seen.has(r.username));
+      loadedResults = loadedResults.concat(fresh);
+      if ($("#summary-charts")) {
+        $("#summary-charts").innerHTML = renderSummaryCharts(p, loadedResults);
+      }
+      renderFilteredResults(p);
+      offset += rows.length;
+      if ($("#more")) {
+        $("#more").innerHTML =
+          rows.length > 0 && offset < p.total
+            ? btn("more", `加载更多（已载 ${offset}/${p.total}）`, "soft")
+            : "";
+      }
+    } finally {
+      loadingMore = false;
     }
-    renderFilteredResults(p);
-    offset += rows.length;
-    $("#more").innerHTML =
-      rows.length > 0 && offset < p.total
-        ? btn("more", `加载更多（已载 ${offset}/${p.total}）`, "soft")
-        : "";
   };
+  if (
+    canViewSummary() &&
+    (p.author === me.id || canModerate()) &&
+    p.questions.length > 0 &&
+    p.submitted > 0
+  ) {
+    loadMore().catch(() => {});
+  }
 }
 
 /* ---------------- ⑥ 私人反馈 ---------------- */
 async function writeMessage(rev) {
+  shell("feedback", skeletonCardHtml(4), { title: "提交反馈", back: "feedback" });
   const teachers = await api("teachers");
   if (rev !== revision) return;
   const draft = loadDraft("write");
@@ -2917,7 +4390,7 @@ async function writeMessage(rev) {
             ? teachers
                 .map((t, idx) => {
                   const sub = [t.department, Array.isArray(t.titles) && t.titles.length ? t.titles.join(" / ") : "", t.grade + t.room].filter(Boolean).join(" · ");
-                  return `<label class="choice-pill"><input type="radio" name="teacher" value="${t.id}" ${idx === 0 && !draft?.data?.teacher ? "checked" : ""} required><span class="choice-pill-meta"><span>${esc(t.name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
+                  return `<label class="choice-pill"><input type="radio" name="teacher" value="${t.id}" data-role="${esc(t.role || "teacher")}" ${idx === 0 && !draft?.data?.teacher ? "checked" : ""} required><span class="choice-pill-meta"><span>${esc(t.name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
                 })
                 .join("")
             : `<p class="muted">暂无可接收反馈的老师</p>`
@@ -2926,37 +4399,68 @@ async function writeMessage(rev) {
     </div>
     <label>标题<input name="title" required maxlength="120" placeholder="简短概括反馈内容"></label>
     <label>内容<textarea name="body" maxlength="5000" required placeholder="请详细描述你的建议或遇到的问题"></textarea></label>
-    <p class="muted">仅你和所选老师可见。每人每小时最多提交一条反馈，输入内容自动暂存为草稿。</p>
+    <p class="muted" id="write-privacy-hint">仅你和所选老师可见。每人每小时最多提交一条反馈，输入内容自动暂存为草稿。</p>
     <div><button type="submit" class="primary">提交反馈</button></div>
   </form>`;
   shell("feedback", body, { title: "提交反馈", back: "feedback" });
-  if (draft && $("#write")) {
-    const f = $("#write");
+  const fWrite = $("#write");
+  const syncPrivacyHint = () => {
+    const hint = $("#write-privacy-hint");
+    const checked = fWrite?.querySelector('input[name="teacher"]:checked');
+    if (!hint || !checked) return;
+    hint.textContent = checked.dataset.role === "admin"
+      ? "发给管理员的反馈仅你和管理员可见，普通老师无法查看。每人每小时最多提交一条反馈，输入内容自动暂存为草稿。"
+      : "仅你和所选老师可见。每人每小时最多提交一条反馈，输入内容自动暂存为草稿。";
+  };
+  if (draft && fWrite) {
     if (draft.data.teacher) {
-      const targetRadio = f.querySelector(`input[name="teacher"][value="${CSS.escape(String(draft.data.teacher))}"]`);
+      const targetRadio = fWrite.querySelector(`input[name="teacher"][value="${CSS.escape(String(draft.data.teacher))}"]`);
       if (targetRadio) targetRadio.checked = true;
     }
-    if (draft.data.title) f.elements.title.value = draft.data.title;
-    if (draft.data.body) f.elements.body.value = draft.data.body;
+    if (draft.data.title) fWrite.elements.title.value = draft.data.title;
+    if (draft.data.body) fWrite.elements.body.value = draft.data.body;
   }
+  fWrite?.querySelectorAll('input[name="teacher"]').forEach((r) => {
+    r.addEventListener("change", syncPrivacyHint);
+  });
+  syncPrivacyHint();
 }
 
 async function message(id, back, rev) {
+  shell("feedback", skeletonCardHtml(4), { title: "反馈详情", back });
   const m = await api("messages/" + id);
   if (rev !== revision) return;
   if (student() && m.reply_post) {
-    await api("posts/" + m.reply_post + "/read", {}).catch(() => {});
-    if (rev !== revision) return;
+    api("posts/" + m.reply_post + "/read", {})
+      .then(() => {
+        api("home").then((c) => { counts = c; syncNavBadges(); }).catch(() => {});
+      })
+      .catch(() => {});
   }
-  const canRecallMsg = Boolean(me && (m.student === me.id || student() || canModerate()));
-  const canRecallReply = Boolean(me && m.reply && (m.teacher === me.id || canModerate()));
+  const isAdminFeedback = m.teacher_role === "admin";
+  const canRecallMsg = Boolean(me && (m.student === me.id || student() || (isAdminFeedback ? me.role === "admin" : canModerate())));
+  const canRecallReply = Boolean(me && m.reply && (m.teacher === me.id || (isAdminFeedback ? me.role === "admin" : canModerate())));
   const replyDraft = !student() && !m.reply ? loadDraft("reply:" + id) : null;
+  const followupsHtml = (m.replies || []).map((r) => {
+    const badgeText = r.sender_role === "student" ? "学生追问" : r.sender_role === "admin" ? "管理员回复" : "老师回复";
+    return `<section class="card stack">
+      <div class="flex" style="justify-content:space-between;">
+        <div class="flex">
+          <span class="badge feedback">${badgeText}</span>
+          <span class="muted">${esc(r.sender_name || "")} · ${date(r.created, true)}</span>
+        </div>
+      </div>
+      <p class="body">${esc(r.body)}</p>
+    </section>`;
+  }).join("");
+  const canFollowup = Boolean(m.reply && me && (me.id === m.student || me.id === m.teacher || me.role === "admin" || (!isAdminFeedback && canModerate())));
   const body = `
   <section class="card stack">
     <div class="flex" style="justify-content:space-between;">
       <div class="flex">
         <span class="badge feedback">反馈</span>
-        <span class="muted">${student() ? "发送给 " : esc(m.grade + m.room) + " "}${esc(m.name)} · ${date(m.created, true)}</span>
+        ${isAdminFeedback ? `<span class="badge">仅管理员可见</span>` : ""}
+        <span class="muted">${student() ? "发送给 " : esc(m.grade + m.room) + " "}${esc(m.name)}${!student() && isAdminFeedback && m.teacher_name ? ` · 发给 ${esc(m.teacher_name)}` : ""} · ${date(m.created, true)}</span>
       </div>
       ${canRecallMsg ? btn("recall-msg:" + m.id, "撤回反馈", "danger-btn") : ""}
     </div>
@@ -2971,7 +4475,16 @@ async function message(id, back, rev) {
              ${canRecallReply ? btn("recall-reply:" + m.id, "撤回回复", "soft") : ""}
            </div>
            <p class="body">${esc(m.reply)}</p>
-         </section>`
+         </section>
+         ${followupsHtml}
+         ${
+           canFollowup
+             ? `<form class="card stack" id="reply-followup" data-id="${m.id}">
+                  <label>继续回复<textarea name="body" required maxlength="10000" placeholder="继续追问或补充说明..."></textarea></label>
+                  <div><button type="submit" class="primary">发送回复</button></div>
+                </form>`
+             : ""
+         }`
       : student()
         ? `<div class="card">${empty("等待老师回复", "老师回复后将在通知和反馈中提醒你")}</div>`
         : `<form class="card stack" id="reply" data-id="${m.id}" data-draft-scope="reply:${id}">
@@ -3098,15 +4611,12 @@ function addFilesToStage(fileList) {
     );
     if (dup) continue;
     const mime = guessMime(file);
-    if (!["image/jpeg", "image/png", "image/webp", "video/mp4", "application/pdf", "text/plain", "text/csv"].includes(mime)) {
-      toast(`不支持「${file.name}」的附件格式`);
+    if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(mime)) {
+      toast(`不支持「${file.name}」的格式，仅支持 JPG、PNG、WebP 图片和 PDF 文件`);
       continue;
     }
-    const limit = mime === "video/mp4" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
-    if (file.size > limit) {
-      toast(
-        `「${file.name}」超过 ${mime === "video/mp4" ? "50 MB" : "10 MB"} 限制`,
-      );
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast(`「${file.name}」超过 10 MB 限制`);
       continue;
     }
     const entry = { file, dataUrl: "" };
@@ -3174,8 +4684,9 @@ function applyPublishDraft(form, data) {
   }
 }
 
-async function composer(kind, rev, editPost = null) {
+async function composer(kind, rev, editPost = null, editSched = null) {
   editingPost = editPost;
+  editingSchedule = editSched;
   removedMediaIds = new Set();
   stagedFiles = [];
   const list = editPost ? [] : await api("groups");
@@ -3184,12 +4695,33 @@ async function composer(kind, rev, editPost = null) {
     groups = list;
     selected = new Set();
   }
-  const actualKind = editPost ? editPost.kind : kind;
+  const actualKind = editPost ? editPost.kind : editSched ? editSched.kind : kind;
   const form = ["form", "survey"].includes(actualKind);
   const lockQuestions = Boolean(editPost && editPost.submitted > 0);
-  const scope = editPost ? "" : "create:" + actualKind;
+  const scope = editPost || editSched ? "" : "create:" + actualKind;
   const draft = scope ? loadDraft(scope) : null;
-  const deadlineVal = editPost ? toBeijingInputValue(editPost.deadline) : "";
+  const deadlineVal = editPost
+    ? toBeijingInputValue(editPost.deadline)
+    : editSched
+      ? toBeijingInputValue(editSched.payload?.deadline)
+      : "";
+  const prefill = editPost || (editSched ? editSched.payload || {} : null);
+  const prefillTitle = editPost ? editPost.title : editSched ? editSched.title : "";
+  const prefillSub = prefill ? prefill.subtitle || "" : "";
+  const prefillBody = prefill ? prefill.body || "" : "";
+  const prefillPubAt = editSched ? toBeijingInputValue(editSched.due) : "";
+
+  const allowedKinds = [
+    canPublishNotice() ? ["notice", "通知"] : null,
+    canPublishNews() ? ["news", "资讯"] : null,
+    canPublishForm() ? ["form", "填报"] : null,
+    canPublishForm() ? ["survey", "问卷"] : null,
+    canNotifyIndividual() ? ["feedback", "定向反馈"] : null,
+  ].filter(Boolean);
+  if (!editPost && !allowedKinds.some(([k]) => k === actualKind)) {
+    if (allowedKinds.length) return go("create/" + allowedKinds[0][0]);
+    return go("home");
+  }
 
   const body = `
   <form id="publish" data-kind="${actualKind}" data-edit-id="${editPost ? editPost.id : ""}" data-draft-scope="${scope}" class="stack">
@@ -3197,18 +4729,25 @@ async function composer(kind, rev, editPost = null) {
     ${lockQuestions ? `<div class="staged-warn">已有 <b>${editPost.submitted}</b> 名学生提交作答，题目已锁定以保护数据；仍可修改标题、副标题、正文、附件及截止时间。</div>` : ""}
     <div class="card stack">
       <h2>${editPost ? "修改内容" : "内容编辑"}</h2>
-      <label>标题<input name="title" maxlength="120" required placeholder="请输入标题" value="${editPost ? esc(editPost.title) : ""}"></label>
-      <label>副标题<input name="subtitle" maxlength="200" placeholder="选填，简短补充说明" value="${editPost ? esc(editPost.subtitle || "") : ""}"></label>
-      <label>正文<textarea name="body" maxlength="100000" rows="6" placeholder="输入内容，支持长文${editPost ? "" : "（自动暂存草稿）"}">${editPost ? esc(editPost.body || "") : ""}</textarea></label>
+      ${
+        !editPost && allowedKinds.length > 1
+          ? `<label>发布类型<select id="pub-kind">${allowedKinds
+              .map(([k, t]) => `<option value="${k}"${k === actualKind ? " selected" : ""}>${t}</option>`)
+              .join("")}</select></label>`
+          : ""
+      }
+      <label>标题<input name="title" maxlength="120" required placeholder="请输入标题" value="${prefill ? esc(prefillTitle) : ""}"></label>
+      <label>副标题<input name="subtitle" maxlength="200" placeholder="选填，简短补充说明" value="${prefill ? esc(prefillSub) : ""}"></label>
+      <label>正文<textarea name="body" maxlength="100000" rows="6" placeholder="输入内容，支持长文${editPost || editSched ? "" : "（自动暂存草稿）"}">${prefill ? esc(prefillBody) : ""}</textarea></label>
 
       <div class="stack" style="gap:8px;">
         <span style="font-size:13px;font-weight:600;color:var(--text-secondary);">文件与媒体附件（最多 9 个）</span>
         ${editPost ? `<div id="existing-media" class="staged-files"></div>` : ""}
         <div class="dropzone" id="dropzone">
-          <input name="files" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,.pdf,.txt,.csv">
+          <input name="files" type="file" multiple accept="image/jpeg,image/png,image/webp,.pdf">
           <div class="dropzone-icon">${icon("upload")}</div>
           <b>${editPost ? "点击追加或拖拽新文件到此处" : "点击选择或拖拽文件到此处"}</b>
-          <small>支持 JPG、PNG、WebP、PDF、TXT、CSV（≤10 MiB）以及 MP4 视频（≤50 MiB）。</small>
+          <small>支持 JPG、PNG、WebP 图片和 PDF 文件（单个 ≤10 MiB）。</small>
         </div>
         <div id="staged-files" class="staged-files"></div>
         <div id="upload-progress" hidden></div>
@@ -3246,13 +4785,14 @@ async function composer(kind, rev, editPost = null) {
                <label class="choice-pill"><input type="radio" name="aud_mode" value="grade" ${publishScope() === "class" ? "disabled" : publishScope() === "grade" && !me.grade ? "checked" : ""}><span>按年级</span></label>
                <label class="choice-pill"><input type="radio" name="aud_mode" value="class" ${publishScope() === "class" && !me.grade ? "checked" : ""}><span>按班级</span></label>
                <label class="choice-pill"><input type="radio" name="aud_mode" value="students" ${!canNotifyIndividual() ? "disabled" : ""}><span>单个 / 指定学生</span></label>
+               ${me.role === "admin" && ["notice", "form", "survey"].includes(actualKind) ? `<label class="choice-pill"><input type="radio" name="aud_mode" value="teachers"><span>所有老师</span></label><label class="choice-pill"><input type="radio" name="aud_mode" value="admins"><span>所有管理员</span></label>` : ""}
              </div>
              <input type="hidden" id="mode" value="${publishScope() === "all" || me.grade ? "all" : publishScope()}">
              <div id="range" class="stack"></div>
-             <label>定时发布时间（北京时间，选填）<input type="datetime-local" name="publish_at"></label>
+             <label>定时发布时间（北京时间，选填）<input type="datetime-local" name="publish_at" value="${esc(prefillPubAt)}"></label>
              <div class="flex" style="justify-content:space-between;">
                <p id="count" class="red"></p>
-               <button type="submit" class="primary">确认发布</button>
+               <button type="submit" class="primary">${editSched ? "保存定时修改" : "确认发布"}</button>
              </div>
            </section>`
     }
@@ -3316,7 +4856,7 @@ async function composer(kind, rev, editPost = null) {
 async function editPostView(id, rev) {
   const p = await api("posts/" + id);
   if (rev !== revision) return;
-  if (p.author !== me.id) return go("detail/" + id + "/home");
+  if (!canPublishKind(p.kind) || p.author !== me.id) return go("detail/" + id + "/home");
   return composer(p.kind, rev, p);
 }
 
@@ -3355,9 +4895,16 @@ async function previewCount() {
   const rev = ++audRev;
   $("#count").textContent = "正在核对范围…";
   try {
-    const { total } = await api("audience", audience());
+    const a = audience();
+    const { total } = await api("audience", a);
+    const unit =
+      a.mode === "teachers"
+        ? "名老师"
+        : a.mode === "admins"
+          ? "名管理员"
+          : "名学生";
     if (rev === audRev && $("#count")) {
-      $("#count").textContent = "预计发送给 " + total + " 名学生";
+      $("#count").textContent = "预计发送给 " + total + " " + unit;
     }
   } catch (e) {
     if (rev === audRev && $("#count")) $("#count").textContent = e.message;
@@ -3392,7 +4939,7 @@ async function changeRange() {
     $("#range").innerHTML =
       '<input id="search" placeholder="搜索姓名或账号"><div class="choose" id="choices"></div><div id="next"></div>';
     await findStudents();
-  } else if (mode !== "all") {
+  } else if (!["all", "teachers", "admins"].includes(mode)) {
     $("#range").innerHTML =
       `<select aria-label="年级" id="grade">${opts([...new Set(groups.map((g) => g.grade))])}</select>` +
       (mode === "class" ? '<select aria-label="班级" id="room"></select>' : "");
@@ -3487,9 +5034,37 @@ async function publish(form, data) {
   if (!isEdit) {
     a = audience();
     const { total } = await api("audience", a);
-    if (!confirm(publishAt
-      ? `确认于 ${date(publishAt, true)} 定时发布？预计发送给 ${total} 名学生。`
-      : "确认向 " + total + " 名学生发布？")) return;
+    const unit =
+      a.mode === "teachers"
+        ? "名老师"
+        : a.mode === "admins"
+          ? "名管理员"
+          : "名学生";
+    const audLabel =
+      a.mode === "teachers"
+        ? "所有老师"
+        : a.mode === "admins"
+          ? "所有管理员"
+          : a.mode === "students"
+            ? "指定学生"
+            : a.mode === "class"
+              ? `${a.grade || ""}${a.room || ""}`
+              : a.mode === "grade"
+                ? `${a.grade || ""}`
+                : publishScope() === "all"
+                  ? "全体学生"
+                  : `${me.grade || ""}${me.room || ""}` || "管理范围内学生";
+    const ok = await confirmPublishModal({
+      kind,
+      kindLabel: label[kind] || kind,
+      title,
+      audienceLabel: audLabel,
+      total,
+      unit,
+      mediaCount: files.length,
+      publishAt,
+    });
+    if (!ok) return;
   }
   const media = [];
   const prog = $("#upload-progress");
@@ -3535,6 +5110,27 @@ async function publish(form, data) {
       removedMediaIds = new Set();
       toast("已保存修改");
       goBack("detail/" + editId + "/home");
+      return;
+    }
+    if (editingSchedule && !isEdit) {
+      if (!publishAt) throw Error("请选择定时发布时间");
+      const keptSchedMedia = (editingSchedule.payload?.media || []).filter((id) => !removedMediaIds.has(id));
+      await api("scheduled-posts/" + editingSchedule.id, {
+        publish_at: publishAt,
+        kind,
+        title,
+        subtitle: String(data.subtitle || "").trim(),
+        body,
+        questions,
+        media: [...keptSchedMedia, ...media],
+        audience: a,
+        deadline,
+      }, "PATCH");
+      if (prog) prog.hidden = true;
+      stagedFiles = [];
+      editingSchedule = null;
+      toast("已保存定时发布修改");
+      go("scheduled");
       return;
     }
     const result = await api(publishAt ? "scheduled-posts" : "posts", {
@@ -3652,7 +5248,7 @@ async function downloadXlsx(path) {
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
   link.href = url;
-  link.download = response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] || "红柳云.xlsx";
+  link.download = response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] || "石榴云.xlsx";
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -3789,12 +5385,12 @@ function previewCsvImport(text) {
   </div>`;
 }
 
-function renderAccountTitles(dept, selectedTitles = []) {
-  const box = $("#acc-titles-box");
+function renderAccountTitles(dept, selectedTitles = [], boxSelector = "#acc-titles-box", chkClass = "acc-title-chk") {
+  const box = $(boxSelector);
   if (!box) return;
   const info = DEPARTMENTS.find((d) => d.id === dept) || DEPARTMENTS[0];
   if (!info.titles.length) {
-    box.innerHTML = `<small class="muted">选择“新疆籍学生联合会”或“民族教育管理办公室”后可多选对应职务。</small>`;
+    box.innerHTML = `<small class="muted">选择“新疆籍学生自管会”或“民族教育管理办公室”后可多选对应职务。</small>`;
     return;
   }
   // Preserve legacy labels when an administrator edits unrelated fields.
@@ -3803,32 +5399,166 @@ function renderAccountTitles(dept, selectedTitles = []) {
   ));
   const choices = [...new Set([...info.titles, ...set])];
   box.innerHTML = `<div class="stack" style="gap:6px;">
-    <span class="setting-label">职务（可多选${dept === "新疆籍学生联合会" ? " · 结合上方年级与班级展示" : ""}）</span>
+    <span class="setting-label">职务（可多选${dept === "新疆籍学生自管会" ? " · 结合上方年级与班级展示" : ""}）</span>
     <div class="choice-grid">
       ${choices
         .map(
-          (t) => `<label class="choice-pill"><input type="checkbox" class="acc-title-chk" value="${esc(t)}" ${set.has(t) ? "checked" : ""}><span>${esc(t.replace(/^民族教育管理办公室/, ""))}</span></label>`,
+          (t) => `<label class="choice-pill"><input type="checkbox" class="${chkClass}" value="${esc(t)}" ${set.has(t) ? "checked" : ""}><span>${esc(t.replace(/^民族教育管理办公室/, ""))}</span></label>`,
         )
         .join("")}
     </div>
   </div>`;
+  syncChoicePills(box);
 }
 
 function defaultTeacherScope(form) {
-  if (form.elements.room.value.trim()) return "class";
-  return form.elements.grade.value.trim() ? "grade" : "all";
+  if (form.elements.room?.value.trim()) return "class";
+  return form.elements.grade?.value.trim() ? "grade" : "all";
 }
 
 function defaultAccountPermsForRole(roleVal, form) {
   const isTeacher = roleVal === "teacher";
+  const sc = isTeacher ? defaultTeacherScope(form) : "class";
   return {
     publish: isTeacher,
-    publish_scope: isTeacher ? defaultTeacherScope(form) : "class",
+    publish_news: isTeacher,
+    publish_notice: isTeacher,
+    publish_form: isTeacher,
+    publish_calendar: isTeacher,
+    publish_scope: sc,
     notify_individual: isTeacher,
     reply_feedback: isTeacher,
     manage_accounts: false,
+    manage_scope: sc,
     view_summary: isTeacher,
     moderate: false,
+    anti_addiction: false,
+  };
+}
+
+function renderPermControls(prefix, isAdm) {
+  return `<div class="perm-list">
+    <div class="perm-row">
+      <label class="perm-check"><input type="checkbox" name="${prefix}_pub_news"><span>1. 发布资讯</span></label>
+    </div>
+    <div class="perm-row">
+      <label class="perm-check"><input type="checkbox" name="${prefix}_pub_notice"><span>2. 发布通知</span></label>
+    </div>
+    <div class="perm-row">
+      <label class="perm-check"><input type="checkbox" name="${prefix}_pub_form"><span>3. 发布填报</span></label>
+    </div>
+    <div class="perm-row">
+      <span style="font-weight:600;">4. 发布范围</span>
+      <div class="perm-scope-radios">
+        <label class="perm-opt"><input type="radio" name="${prefix}_scope" value="all"><span>全部</span></label>
+        <label class="perm-opt"><input type="radio" name="${prefix}_scope" value="grade"><span>仅年级</span></label>
+        <label class="perm-opt"><input type="radio" name="${prefix}_scope" value="class" checked><span>仅班级</span></label>
+      </div>
+    </div>
+    <div class="perm-row">
+      <label class="perm-check"><input type="checkbox" name="${prefix}_notify_ind"><span>5. 是否可向个人发布通知</span></label>
+    </div>
+    <div class="perm-row">
+      <label class="perm-check"><input type="checkbox" name="${prefix}_reply"><span>6. 是否可回复他人反馈</span></label>
+    </div>
+    <div class="perm-row">
+      <label class="perm-check"><input type="checkbox" name="${prefix}_manage" ${isAdm ? "" : "disabled"}><span>7. 是否可管理账号</span></label>
+      <div class="perm-sub-row">
+        <span>管理范围</span>
+        <div class="perm-scope-radios">
+          <label class="perm-opt"><input type="radio" name="${prefix}_manage_scope" value="all" ${isAdm ? "" : "disabled"}><span>全部</span></label>
+          <label class="perm-opt"><input type="radio" name="${prefix}_manage_scope" value="grade" ${isAdm ? "" : "disabled"}><span>仅年级</span></label>
+          <label class="perm-opt"><input type="radio" name="${prefix}_manage_scope" value="class" checked ${isAdm ? "" : "disabled"}><span>仅班级</span></label>
+        </div>
+      </div>
+    </div>
+    <div class="perm-row">
+      <label class="perm-check"><input type="checkbox" name="${prefix}_summary"><span>8. 是否可查看填报总结信息</span></label>
+    </div>
+    <div class="perm-row">
+      <label class="perm-check"><input type="checkbox" name="${prefix}_moderate" ${isAdm ? "" : "disabled"}><span>9. 是否可对全部信息进行管理审核</span></label>
+    </div>
+    <div class="perm-row">
+      <label class="perm-check"><input type="checkbox" name="${prefix}_anti_addiction" ${isAdm ? "" : "disabled"}><span>10. 是否可进行防沉迷管控</span></label>
+    </div>
+    <div class="perm-row">
+      <label class="perm-check"><input type="checkbox" name="${prefix}_pub_calendar"><span>11. 是否可发布日历待办/活动</span></label>
+    </div>
+  </div>`;
+}
+
+function syncPermScopeState(form, prefix) {
+  if (!form) return;
+  const isAdm = me && me.role === "admin";
+  const hasPub = Boolean(
+    form.elements[`${prefix}_pub_news`]?.checked ||
+      form.elements[`${prefix}_pub_notice`]?.checked ||
+      form.elements[`${prefix}_pub_form`]?.checked,
+  );
+  const pubRadios = form.querySelectorAll(`input[name="${prefix}_scope"]`);
+  pubRadios.forEach((r) => {
+    r.disabled = !hasPub;
+  });
+  const pubRow = pubRadios[0]?.closest(".perm-row");
+  if (pubRow) pubRow.classList.toggle("is-dimmed", !hasPub);
+
+  const hasManage = Boolean(form.elements[`${prefix}_manage`]?.checked);
+  const mgRadios = form.querySelectorAll(`input[name="${prefix}_manage_scope"]`);
+  mgRadios.forEach((r) => {
+    r.disabled = !isAdm || !hasManage;
+  });
+  const mgSub = mgRadios[0]?.closest(".perm-sub-row");
+  if (mgSub) mgSub.classList.toggle("is-dimmed", !isAdm || !hasManage);
+}
+
+function applyPermControls(form, prefix, p) {
+  if (!form || !p) return;
+  const legacyPub = Boolean(p.publish);
+  if (form.elements[`${prefix}_pub_news`]) {
+    form.elements[`${prefix}_pub_news`].checked = p.publish_news !== undefined ? Boolean(p.publish_news) : legacyPub;
+  }
+  if (form.elements[`${prefix}_pub_notice`]) {
+    form.elements[`${prefix}_pub_notice`].checked = p.publish_notice !== undefined ? Boolean(p.publish_notice) : legacyPub;
+  }
+  if (form.elements[`${prefix}_pub_form`]) {
+    form.elements[`${prefix}_pub_form`].checked = p.publish_form !== undefined ? Boolean(p.publish_form) : legacyPub;
+  }
+  const scopeVal = p.publish_scope || "class";
+  const sr = form.querySelector(`input[name="${prefix}_scope"][value="${scopeVal}"]`);
+  if (sr) sr.checked = true;
+  if (form.elements[`${prefix}_notify_ind`]) form.elements[`${prefix}_notify_ind`].checked = Boolean(p.notify_individual);
+  if (form.elements[`${prefix}_reply`]) form.elements[`${prefix}_reply`].checked = Boolean(p.reply_feedback);
+  if (form.elements[`${prefix}_manage`]) form.elements[`${prefix}_manage`].checked = Boolean(p.manage_accounts);
+  const manageScopeVal = p.manage_scope || scopeVal || "class";
+  const msr = form.querySelector(`input[name="${prefix}_manage_scope"][value="${manageScopeVal}"]`);
+  if (msr) msr.checked = true;
+  if (form.elements[`${prefix}_summary`]) form.elements[`${prefix}_summary`].checked = Boolean(p.view_summary);
+  if (form.elements[`${prefix}_moderate`]) form.elements[`${prefix}_moderate`].checked = Boolean(p.moderate);
+  if (form.elements[`${prefix}_anti_addiction`]) form.elements[`${prefix}_anti_addiction`].checked = Boolean(p.anti_addiction);
+  if (form.elements[`${prefix}_pub_calendar`]) form.elements[`${prefix}_pub_calendar`].checked = Boolean(p.publish_calendar);
+  syncPermScopeState(form, prefix);
+}
+
+function readPermControls(form, prefix) {
+  const pubNews = Boolean(form.elements[`${prefix}_pub_news`]?.checked);
+  const pubNotice = Boolean(form.elements[`${prefix}_pub_notice`]?.checked);
+  const pubForm = Boolean(form.elements[`${prefix}_pub_form`]?.checked);
+  const sr = form.querySelector(`input[name="${prefix}_scope"]:checked`);
+  const msr = form.querySelector(`input[name="${prefix}_manage_scope"]:checked`);
+  return {
+    publish: Boolean(pubNews || pubNotice || pubForm),
+    publish_news: pubNews,
+    publish_notice: pubNotice,
+    publish_form: pubForm,
+    publish_scope: sr ? sr.value : "class",
+    notify_individual: Boolean(form.elements[`${prefix}_notify_ind`]?.checked),
+    reply_feedback: Boolean(form.elements[`${prefix}_reply`]?.checked),
+    manage_accounts: Boolean(form.elements[`${prefix}_manage`]?.checked),
+    manage_scope: msr ? msr.value : "class",
+    view_summary: Boolean(form.elements[`${prefix}_summary`]?.checked),
+    moderate: Boolean(form.elements[`${prefix}_moderate`]?.checked),
+    anti_addiction: Boolean(form.elements[`${prefix}_anti_addiction`]?.checked),
+    publish_calendar: Boolean(form.elements[`${prefix}_pub_calendar`]?.checked),
   };
 }
 
@@ -3837,33 +5567,32 @@ function applyAccountFormValues(user = null) {
   if (!form) return;
   editingAccountId = user ? user.id : null;
   if ($("#acc-form-title")) {
-    $("#acc-form-title").textContent = user ? `编辑账号：${user.username}` : "新增 / 编辑单个账号";
+    $("#acc-form-title").textContent = user ? `编辑账号：${user.name} · ${user.username}` : "新增单个账号";
   }
   if ($("#acc-cancel-edit")) $("#acc-cancel-edit").hidden = !user;
+  if ($("#acc-delete-btn")) {
+    $("#acc-delete-btn").hidden = !user || me.role !== "admin" || user.role === "admin";
+  }
   form.elements.username.value = user ? user.username : "";
   form.elements.username.readOnly = Boolean(user);
   form.elements.name.value = user ? user.name : "";
   form.elements.password.value = "";
-  form.elements.password.placeholder = user ? "留空则保持原密码不变" : "留空则自动生成临时密码";
+  form.elements.password.placeholder = user
+    ? "留空则保持原密码不变（自定义至少 6 位）"
+    : "留空则自动生成临时密码（自定义至少 6 位）";
   const rVal = user ? (user.role === "admin" ? "teacher" : user.role) : "student";
   form.elements.role.value = rVal;
   form.elements.grade.value = user ? user.grade || "" : "";
   form.elements.room.value = user ? user.room || "" : "";
   const deptVal = user ? user.department || "" : "";
   form.elements.department.value = deptVal;
+  if ($("#acc-active-wrap")) $("#acc-active-wrap").hidden = !user;
+  if (form.elements.active) form.elements.active.value = user && !user.active ? "0" : "1";
   renderAccountTitles(deptVal, user ? user.titles || [] : []);
 
   delete form.dataset.manualScope;
   const p = (user && user.perms) || defaultAccountPermsForRole(rVal, form);
-  if (form.elements.p_publish) form.elements.p_publish.checked = Boolean(p.publish);
-  const scopeVal = p.publish_scope || "class";
-  const sr = form.querySelector(`input[name="p_scope"][value="${scopeVal}"]`);
-  if (sr) sr.checked = true;
-  if (form.elements.p_notify_ind) form.elements.p_notify_ind.checked = Boolean(p.notify_individual);
-  if (form.elements.p_reply) form.elements.p_reply.checked = Boolean(p.reply_feedback);
-  if (form.elements.p_manage) form.elements.p_manage.checked = Boolean(p.manage_accounts);
-  if (form.elements.p_summary) form.elements.p_summary.checked = Boolean(p.view_summary);
-  if (form.elements.p_moderate) form.elements.p_moderate.checked = Boolean(p.moderate);
+  applyPermControls(form, "p", p);
 }
 
 function renderFilteredAccounts() {
@@ -3895,14 +5624,14 @@ function renderFilteredAccounts() {
         const deptStr = u.department
           ? `${u.department}${u.titles?.length ? `（${u.titles.join(" / ")}）` : ""}`
           : "";
-        return `<div class="item acc-item-row">
+        return `<div class="item acc-item-row${accountIds.has(u.id) ? " is-selected" : ""}" data-uid="${u.id}">
           ${u.role === "admin" ? "" : `<input class="acc" value="${u.id}" type="checkbox" ${accountIds.has(u.id) ? "checked" : ""}>`}
           <div class="info">
             <b>${esc(u.name)} · ${esc(u.username)}</b>
             <div class="meta">${role[u.role]}<span>·</span>${esc(u.grade + u.room) || "全校"}${deptStr ? `<span>·</span>${esc(deptStr)}` : ""}${u.perms?.moderate ? "<span>·</span>信息审核" : ""}${u.manager && u.role === "teacher" ? "<span>·</span>账号管理" : ""}</div>
           </div>
           <span class="state ${u.active ? (u.must_change ? "unread" : "done") : ""}">${u.active ? (u.must_change ? "待改密" : "正常") : "已停用"}</span>
-          ${u.role === "admin" ? "" : btn("edit-acc:" + u.id, "编辑", "soft acc-edit-btn")}
+          ${u.role === "admin" ? "" : `<span class="acc-row-actions">${btn("edit-acc:" + u.id, "编辑", "soft acc-edit-btn")}${me.role === "admin" ? btn("del-acc:" + u.id, "删除", "danger-btn acc-del-btn") : ""}</span>`}
         </div>`;
       })
       .join("") || empty("暂无匹配账号", "调整筛选条件或清空搜索关键词");
@@ -3911,6 +5640,8 @@ function renderFilteredAccounts() {
 
 async function accountView(rev) {
   accountIds = new Set();
+  accountUserMap = new Map();
+  accTab = "create";
   accountStatusFilter = "all";
   accountRoleFilter = "all";
   editingAccountId = null;
@@ -3921,19 +5652,20 @@ async function accountView(rev) {
   <div class="admin-grid">
     <section class="card stack">
       <div class="tabs">
-        ${btn("acc-tab:create", "单个创建 / 编辑", accTab === "create" ? "active" : "")}
-        ${btn("acc-tab:import", "CSV / Excel 批量导入", accTab === "import" ? "active" : "")}
+        ${btn("acc-tab:create", "新建 / 编辑", accTab === "create" ? "active" : "")}
+        ${btn("acc-tab:import", "批量导入", accTab === "import" ? "active" : "")}
+        ${btn("acc-tab:multi", "多选设置", accTab === "multi" ? "active" : "")}
       </div>
 
       <form id="acc-form" class="stack" ${accTab === "create" ? "" : "hidden"}>
         <div class="flex" style="justify-content:space-between;">
-          <h2 id="acc-form-title">新增 / 编辑单个账号</h2>
-          <button type="button" id="acc-cancel-edit" class="link" data-action="cancel-acc-edit" hidden>取消编辑</button>
+          <h2 id="acc-form-title">新增单个账号</h2>
+          <button type="button" id="acc-cancel-edit" class="link" data-action="cancel-acc-edit" hidden>切换为新建</button>
         </div>
         <div class="acc-form-grid">
           <label>姓名<input name="name" required maxlength="40" placeholder="真实姓名"></label>
           <label>账号<input name="username" required maxlength="40" placeholder="如 4231401"></label>
-          <label>密码<input name="password" maxlength="128" placeholder="留空则自动生成临时密码"></label>
+          <label>密码<input name="password" maxlength="128" placeholder="留空则自动生成临时密码（自定义至少 6 位）"></label>
           <label>账号性质
             <select name="role" ${isAdm ? "" : "disabled"}>
               <option value="student">学生</option>
@@ -3942,46 +5674,26 @@ async function accountView(rev) {
           </label>
           <label>年级<input name="grade" maxlength="40" placeholder="如 高一"></label>
           <label>班级<input name="room" maxlength="40" placeholder="如 1班"></label>
+          <label id="acc-active-wrap" hidden>账号状态
+            <select name="active">
+              <option value="1">正常（启用）</option>
+              <option value="0">已停用</option>
+            </select>
+          </label>
         </div>
         <label>所属部门
           <select name="department">
             ${DEPARTMENTS.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}
           </select>
         </label>
-        <div id="acc-titles-box"><small class="muted">选择“新疆籍学生联合会”或“民族教育管理办公室”后可多选对应职务。</small></div>
+        <div id="acc-titles-box"><small class="muted">选择“新疆籍学生自管会”或“民族教育管理办公室”后可多选对应职务。</small></div>
         <div class="stack" style="gap:8px;padding-top:6px;border-top:1px solid var(--border-color);">
-          <span class="setting-label">账号权限配置（7 项细分权限）</span>
-          <div class="perm-list">
-            <div class="perm-row">
-              <label class="perm-check"><input type="checkbox" name="p_publish"><span>1. 发布资讯 / 通知 / 填报</span></label>
-            </div>
-            <div class="perm-row">
-              <span style="font-weight:600;">2. 发布范围</span>
-              <div class="perm-scope-radios">
-                <label><input type="radio" name="p_scope" value="all"><span>全部</span></label>
-                <label><input type="radio" name="p_scope" value="grade"><span>仅年级</span></label>
-                <label><input type="radio" name="p_scope" value="class" checked><span>仅班级</span></label>
-              </div>
-            </div>
-            <div class="perm-row">
-              <label class="perm-check"><input type="checkbox" name="p_notify_ind"><span>3. 是否可向个人发布通知</span></label>
-            </div>
-            <div class="perm-row">
-              <label class="perm-check"><input type="checkbox" name="p_reply"><span>4. 是否可回复他人反馈</span></label>
-            </div>
-            <div class="perm-row">
-              <label class="perm-check"><input type="checkbox" name="p_manage" ${isAdm ? "" : "disabled"}><span>5. 是否可管理账号</span></label>
-            </div>
-            <div class="perm-row">
-              <label class="perm-check"><input type="checkbox" name="p_summary"><span>6. 是否可查看填报总结信息</span></label>
-            </div>
-            <div class="perm-row">
-              <label class="perm-check"><input type="checkbox" name="p_moderate" ${isAdm ? "" : "disabled"}><span>7. 是否可对全部信息进行管理审核</span></label>
-            </div>
-          </div>
+          <span class="setting-label">账号权限配置（10 项细分权限）</span>
+          ${renderPermControls("p", isAdm)}
         </div>
-        <div class="flex">
+        <div class="flex" style="justify-content:space-between;">
           <button type="submit" class="primary">保存账号</button>
+          ${isAdm ? `<button type="button" id="acc-delete-btn" class="danger-btn" data-action="del-editing-acc" hidden>删除账号</button>` : ""}
         </div>
       </form>
 
@@ -3998,12 +5710,97 @@ async function accountView(rev) {
           <button type="submit" class="primary">导入账号</button>
         </form>
       </div>
+
+      <form id="acc-multi-form" class="stack" ${accTab === "multi" ? "" : "hidden"}>
+        <h2>批量多选设置</h2>
+        <div class="multi-banner">
+          <div class="flex" style="width:100%;justify-content:space-between;">
+            <span>已勾选 <b id="multi-selected-count">${accountIds.size}</b> 个账号</span>
+            <small class="muted">仅勾选“修改此项”的字段会应用到所选账号</small>
+          </div>
+          <div id="multi-selected-chips" class="multi-chips"></div>
+        </div>
+
+        <div class="multi-field-block" data-multi-block="active">
+          <div class="multi-field-head">
+            <b>账号状态</b>
+            <label class="multi-toggle"><input type="checkbox" class="multi-apply-chk" name="apply_active"><span>修改此项</span></label>
+          </div>
+          <select name="multi_active">
+            <option value="1">启用账号</option>
+            <option value="0">停用账号</option>
+          </select>
+        </div>
+
+        <div class="multi-field-block" data-multi-block="password">
+          <div class="multi-field-head">
+            <b>密码设置</b>
+            <label class="multi-toggle"><input type="checkbox" class="multi-apply-chk" name="apply_password"><span>修改此项</span></label>
+          </div>
+          <select name="multi_password_mode">
+            <option value="keep">保持不变</option>
+            <option value="set">统一设密</option>
+            <option value="reset">随机重置（生成临时密码清单）</option>
+          </select>
+          <input name="multi_password" maxlength="128" placeholder="请输入至少 6 位统一新密码" hidden>
+        </div>
+
+        <div class="multi-field-block" data-multi-block="role">
+          <div class="multi-field-head">
+            <b>账号性质</b>
+            <label class="multi-toggle"><input type="checkbox" class="multi-apply-chk" name="apply_role" ${isAdm ? "" : "disabled"}><span>修改此项</span></label>
+          </div>
+          <select name="multi_role" ${isAdm ? "" : "disabled"}>
+            <option value="student">学生</option>
+            ${isAdm ? '<option value="teacher">教师</option>' : ""}
+          </select>
+          ${isAdm ? "" : `<small class="muted">仅系统管理员可修改账号性质</small>`}
+        </div>
+
+        <div class="multi-field-block" data-multi-block="grade_room">
+          <div class="multi-field-head">
+            <b>年级与班级</b>
+            <label class="multi-toggle"><input type="checkbox" class="multi-apply-chk" name="apply_grade_room"><span>修改此项</span></label>
+          </div>
+          <div class="acc-form-grid">
+            <label>年级<input name="multi_grade" maxlength="40" placeholder="如 高一"></label>
+            <label>班级<input name="multi_room" maxlength="40" placeholder="如 1班"></label>
+          </div>
+          <small class="muted">仅填写年级时可只更新年级而保留各班原班级；留空并勾选“修改此项”可清空。</small>
+        </div>
+
+        <div class="multi-field-block" data-multi-block="department">
+          <div class="multi-field-head">
+            <b>所属部门与职务</b>
+            <label class="multi-toggle"><input type="checkbox" class="multi-apply-chk" name="apply_department"><span>修改此项</span></label>
+          </div>
+          <label>所属部门
+            <select name="multi_department">
+              ${DEPARTMENTS.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}
+            </select>
+          </label>
+          <div id="acc-multi-titles-box"><small class="muted">选择“新疆籍学生自管会”或“民族教育管理办公室”后可多选对应职务。</small></div>
+        </div>
+
+        <div class="multi-field-block" data-multi-block="perms">
+          <div class="multi-field-head">
+            <b>账号权限配置（10 项细分权限）</b>
+            <label class="multi-toggle"><input type="checkbox" class="multi-apply-chk" name="apply_perms"><span>修改此项</span></label>
+          </div>
+          ${renderPermControls("mp", isAdm)}
+        </div>
+
+        <div class="flex" style="justify-content:space-between;">
+          <button type="submit" class="primary">应用到所选账号</button>
+          ${isAdm ? btn("batch-del-acc", "批量删除所选", "danger-btn") : ""}
+        </div>
+      </form>
     </section>
 
     <section class="card stack">
-      <div class="flex" style="justify-content:space-between;">
+      <div class="flex acc-dir-head" style="justify-content:space-between;">
         <h2>账号名录</h2>
-        ${btn("xlsx:accounts/xlsx/export", `${icon("download")}导出管理范围内的 Excel 名录`, "soft")}
+        ${btn("xlsx:accounts/xlsx/export", `${icon("download")}导出 Excel 名录`, "soft")}
         <small id="selected" class="muted">已选 0 人</small>
       </div>
       <input id="find" placeholder="搜索姓名或账号">
@@ -4042,12 +5839,6 @@ async function accountView(rev) {
         <div class="space"></div>
         ${btn("clear", "清空选择", "link")}
       </div>
-      <div class="flex">
-        ${btn("batch:enable", "批量启用", "soft")}
-        ${btn("batch:disable", "批量停用", "soft")}
-        ${btn("batch:duties", "批量设置职位", "soft")}
-        ${btn("batch:reset", "重置密码", "danger-btn")}
-      </div>
       <div class="accounts-list" id="accounts"></div>
       <div class="flex" id="pages"></div>
     </section>
@@ -4057,7 +5848,10 @@ async function accountView(rev) {
   shell("accounts", body, { title: "账号管理", back: "home" });
   accOffset = 0;
   loadedAccountsCache = initialAcc.items;
+  initialAcc.items.forEach((u) => accountUserMap.set(u.id, u));
   loadedAccountsTotal = initialAcc.total;
+  syncPermScopeState($("#acc-form"), "p");
+  syncPermScopeState($("#acc-multi-form"), "mp");
   renderFilteredAccounts();
   $("#pages").innerHTML =
     `<small class="muted">共 ${initialAcc.total} 人</small><div class="space"></div>` +
@@ -4131,10 +5925,6 @@ async function loadModerationItems(offset = 0) {
 }
 
 async function moderationView(rev) {
-  const data = await api(
-    `moderation/items?kind=${encodeURIComponent(modKind)}&status=${encodeURIComponent(modStatus)}&q=&offset=0`,
-  );
-  if (rev !== undefined && rev !== revision) return;
   const body = `
   <div class="hero-row">
     <div>
@@ -4166,19 +5956,173 @@ async function moderationView(rev) {
           .join("")}
       </div>
     </div>
-    <div class="card card-flush" id="mod-list"></div>
+    <div class="card card-flush" id="mod-list">${skeletonRows(5)}</div>
     <div class="flex" id="mod-pages"></div>
   </section>`;
   shell("moderation", body, { title: "信息管理", back: "home" });
+  const data = await api(
+    `moderation/items?kind=${encodeURIComponent(modKind)}&status=${encodeURIComponent(modStatus)}&q=&offset=0`,
+  );
+  if (rev !== undefined && rev !== revision) return;
   modOffset = 0;
   renderModerationList(data, 0);
 }
 
-function updateSelected() {
+function switchAccTab(tab) {
+  accTab = tab;
+  $$('[data-action^="acc-tab:"]').forEach((b) =>
+    b.classList.toggle("active", b.dataset.action === "acc-tab:" + tab),
+  );
+  if ($("#acc-form")) $("#acc-form").hidden = tab !== "create";
+  if ($("#acc-import-pane")) $("#acc-import-pane").hidden = tab !== "import";
+  if ($("#acc-multi-form")) $("#acc-multi-form").hidden = tab !== "multi";
+}
+
+function syncMultiFormFromSelection(users) {
+  const mf = $("#acc-multi-form");
+  if (!mf) return;
+  mf.querySelectorAll(".multi-apply-chk").forEach((c) => {
+    c.checked = false;
+  });
+  mf.querySelectorAll(".multi-field-block").forEach((b) => {
+    b.classList.remove("is-enabled");
+  });
+  if (mf.elements.multi_password_mode) mf.elements.multi_password_mode.value = "keep";
+  if (mf.elements.multi_password) {
+    mf.elements.multi_password.hidden = true;
+    mf.elements.multi_password.value = "";
+  }
+  if (!users.length) {
+    if (mf.elements.multi_grade) {
+      mf.elements.multi_grade.value = "";
+      mf.elements.multi_grade.placeholder = "如 高一";
+      delete mf.elements.multi_grade.dataset.touched;
+    }
+    if (mf.elements.multi_room) {
+      mf.elements.multi_room.value = "";
+      mf.elements.multi_room.placeholder = "如 1班";
+      delete mf.elements.multi_room.dataset.touched;
+    }
+    if (mf.elements.multi_department) mf.elements.multi_department.value = "";
+    renderAccountTitles("", [], "#acc-multi-titles-box", "acc-multi-title-chk");
+    syncPermScopeState(mf, "mp");
+    return;
+  }
+
+  const sameActive = users.every((u) => Boolean(u.active) === Boolean(users[0].active));
+  if (mf.elements.multi_active && sameActive) {
+    mf.elements.multi_active.value = users[0].active ? "1" : "0";
+  }
+
+  const sameRole = users.every((u) => u.role === users[0].role);
+  if (mf.elements.multi_role && sameRole && users[0].role !== "admin") {
+    mf.elements.multi_role.value = users[0].role;
+  }
+
+  const sameGrade = users.every((u) => (u.grade || "") === (users[0].grade || ""));
+  if (mf.elements.multi_grade) {
+    mf.elements.multi_grade.value = sameGrade ? users[0].grade || "" : "";
+    mf.elements.multi_grade.placeholder = sameGrade ? "如 高一" : "多项不同（填写后统一修改）";
+    delete mf.elements.multi_grade.dataset.touched;
+  }
+
+  const sameRoom = users.every((u) => (u.room || "") === (users[0].room || ""));
+  if (mf.elements.multi_room) {
+    mf.elements.multi_room.value = sameRoom ? users[0].room || "" : "";
+    mf.elements.multi_room.placeholder = sameRoom ? "如 1班" : "多项不同（填写后统一修改）";
+    delete mf.elements.multi_room.dataset.touched;
+  }
+
+  const sameDept = users.every((u) => (u.department || "") === (users[0].department || ""));
+  if (mf.elements.multi_department) {
+    const deptVal = sameDept ? users[0].department || "" : "";
+    mf.elements.multi_department.value = deptVal;
+    const sharedTitles = sameDept
+      ? (users[0].titles || []).filter((t) => users.every((u) => (u.titles || []).includes(t)))
+      : [];
+    renderAccountTitles(deptVal, sharedTitles, "#acc-multi-titles-box", "acc-multi-title-chk");
+  }
+
+  const pKeys = [
+    "publish_news",
+    "publish_notice",
+    "publish_form",
+    "publish_calendar",
+    "notify_individual",
+    "reply_feedback",
+    "manage_accounts",
+    "view_summary",
+    "moderate",
+    "anti_addiction",
+  ];
+  const sharedPerms = {};
+  pKeys.forEach((k) => {
+    sharedPerms[k] = users.every((u) => Boolean(u.perms && u.perms[k]));
+  });
+  sharedPerms.publish = Boolean(
+    sharedPerms.publish_news || sharedPerms.publish_notice || sharedPerms.publish_form,
+  );
+  const firstPubScope = users[0].perms?.publish_scope || "class";
+  sharedPerms.publish_scope = users.every(
+    (u) => (u.perms?.publish_scope || "class") === firstPubScope,
+  )
+    ? firstPubScope
+    : "class";
+  const firstMgScope = users[0].perms?.manage_scope || "class";
+  sharedPerms.manage_scope = users.every(
+    (u) => (u.perms?.manage_scope || "class") === firstMgScope,
+  )
+    ? firstMgScope
+    : "class";
+  applyPermControls(mf, "mp", sharedPerms);
+}
+
+function updateSelected(opts = {}) {
   if ($("#selected")) $("#selected").textContent = "已选 " + accountIds.size + " 人";
+  if ($("#multi-selected-count")) $("#multi-selected-count").textContent = String(accountIds.size);
+  $$(".acc-item-row[data-uid]").forEach((row) => {
+    const uid = Number(row.dataset.uid);
+    const checked = accountIds.has(uid);
+    row.classList.toggle("is-selected", checked);
+    const chk = row.querySelector(".acc");
+    if (chk) chk.checked = checked;
+  });
   if ($("#all")) {
     $("#all").checked =
       $$(".acc").length > 0 && $$(".acc").every((el) => el.checked);
+  }
+  const chipsBox = $("#multi-selected-chips");
+  const selectedUsers = [...accountIds]
+    .map((id) => accountUserMap.get(id) || loadedAccountsCache.find((u) => u.id === id))
+    .filter(Boolean);
+  if (chipsBox) {
+    chipsBox.innerHTML = selectedUsers.length
+      ? selectedUsers
+          .slice(0, 12)
+          .map(
+            (u) =>
+              `<span class="sel-chip"><span>${esc(u.name)}</span><button type="button" data-action="unselect-acc:${u.id}" aria-label="移出 ${esc(u.name)}">×</button></span>`,
+          )
+          .join("") +
+        (selectedUsers.length > 12
+          ? `<span class="sel-chip is-more">等共 ${selectedUsers.length} 人</span>`
+          : "")
+      : `<small class="muted">请在右侧勾选或点击账号行，选 1 人编辑、选 2 人以上统一设置</small>`;
+  }
+  if (opts.autoSwitch && accTab !== "import") {
+    if (accountIds.size === 0) {
+      switchAccTab("create");
+      applyAccountFormValues(null);
+    } else if (accountIds.size === 1) {
+      const only = selectedUsers[0];
+      if (only) {
+        switchAccTab("create");
+        applyAccountFormValues(only);
+      }
+    } else {
+      switchAccTab("multi");
+      syncMultiFormFromSelection(selectedUsers);
+    }
   }
 }
 
@@ -4188,8 +6132,12 @@ async function loadAccounts(offset) {
     "accounts?q=" + encodeURIComponent($("#find").value) + "&offset=" + offset,
   );
   if (n !== accRev || !$("#accounts")) return;
+  if (offset > 0 && !items.length && total > 0) {
+    return loadAccounts(Math.max(0, offset - 50));
+  }
   accOffset = offset;
   loadedAccountsCache = items;
+  items.forEach((u) => accountUserMap.set(u.id, u));
   loadedAccountsTotal = total;
   renderFilteredAccounts();
   $("#pages").innerHTML =
@@ -4204,7 +6152,7 @@ function showCredentials(rows) {
   <section class="card stack cred-print-sheet">
     <div class="cred-print-head">
       <h2>已生成 ${rows.length} 个临时密码</h2>
-      <p class="muted">上海市金山中学 · 红柳云临时凭证清单 · 离开本页后不再显示，请逐人安全分发并删除临时文件。</p>
+      <p class="muted">上海市金山中学 · 石榴云临时凭证清单 · 离开本页后不再显示，请逐人安全分发并删除临时文件。</p>
     </div>
     <div class="flex no-print">
       ${btn("export", `${icon("download")}下载临时密码 CSV`, "primary")}
@@ -4225,85 +6173,318 @@ function showCredentials(rows) {
   window.scrollTo(0, 0);
 }
 
-async function batch(action) {
-  const ids = [...accountIds];
-  if (!ids.length || ids.length > 100) throw Error("请勾选 1 至 100 个账号");
-  if (action === "duties") {
-    return openBatchDutiesDialog(ids);
-  }
-  if (
-    !confirm(
-      "确认对已选 " +
-        ids.length +
-        " 个账号执行" +
-        { reset: "密码重置", enable: "启用", disable: "停用" }[action] +
-        "？包含跨页选择，原登录会话会失效。",
-    )
-  ) {
+/* ---------------- ⑩ 防沉迷管控 ---------------- */
+function renderAntiAddictionWindows(windows = []) {
+  const box = $("#aa-windows-list");
+  if (!box) return;
+  if (!windows.length) {
+    box.innerHTML = `<small class="muted">当前未配置工作日开放时段（学生工作日将无法访问天气与资讯）。</small>`;
     return;
   }
-  const result = await api("accounts/batch", { ids, action });
-  if (result.credentials.length) showCredentials(result.credentials);
-  else {
-    accountIds.clear();
-    await loadAccounts(accOffset);
-    toast("已更新 " + result.total + " 个账号");
+  box.innerHTML = windows
+    .map(
+      (w) => `<div class="aa-window-row">
+        <input type="time" class="aa-win-start" value="${esc(w.start || "12:00")}" required aria-label="开始时间">
+        <span class="muted">至</span>
+        <input type="time" class="aa-win-end" value="${esc(w.end || "13:30")}" required aria-label="结束时间">
+        ${btn("aa-del-window", "删除", "link")}
+      </div>`,
+    )
+    .join("");
+}
+
+function readAntiAddictionWindows() {
+  return $$("#aa-windows-list .aa-window-row").map((row) => ({
+    start: row.querySelector(".aa-win-start")?.value || "",
+    end: row.querySelector(".aa-win-end")?.value || "",
+  }));
+}
+
+function renderAntiAddictionStats(data) {
+  const box = $("#aa-stats-body");
+  if (!box) return;
+  const s = data?.summary || {};
+  const items = Array.isArray(data?.items) ? data.items : [];
+  const days = Number(data?.days || aaDays || 7);
+  box.innerHTML = `
+    <div class="aa-kpi-grid">
+      <div class="aa-kpi-item"><small>今日有使用记录学生</small><strong>${Number(s.active_students || 0)} 人</strong></div>
+      <div class="aa-kpi-item"><small>今日全校合计</small><strong>${formatDurationSec(s.today_total_sec)}</strong></div>
+      <div class="aa-kpi-item"><small>近 ${days} 天全校合计</small><strong>${formatDurationSec(s.range_total_sec)}</strong></div>
+    </div>
+    ${
+      items.length
+        ? `<div class="table-wrapper" tabindex="0" role="region" aria-label="学生防沉迷使用统计">
+             <table class="csv-table">
+               <thead>
+                 <tr>
+                   <th>姓名 / 账号</th>
+                   <th>年级班级</th>
+                   <th>今日天气</th>
+                   <th>今日资讯</th>
+                   <th>今日合计</th>
+                   <th>近 ${days} 天合计</th>
+                 </tr>
+               </thead>
+               <tbody>
+                 ${items
+                   .map(
+                     (r) => `<tr>
+                       <th>${esc(r.name)} <small class="muted">${esc(r.username)}</small></th>
+                       <td>${esc((r.grade || "") + (r.room || "")) || "—"}</td>
+                       <td>${formatDurationSec(r.today_weather_sec)}</td>
+                       <td>${formatDurationSec(r.today_news_sec)}</td>
+                       <td><b>${formatDurationSec(r.today_total_sec)}</b></td>
+                       <td>${formatDurationSec(r.range_total_sec)}</td>
+                     </tr>`,
+                   )
+                   .join("")}
+               </tbody>
+             </table>
+           </div>`
+        : empty("暂无匹配学生记录", "尝试调整搜索关键词")
+    }`;
+}
+
+async function loadAntiAddictionStats() {
+  const q = ($("#aa-search") && $("#aa-search").value.trim()) || "";
+  const data = await api(`anti-addiction/stats?days=${aaDays}&q=${encodeURIComponent(q)}`);
+  renderAntiAddictionStats(data);
+}
+
+async function antiAddictionView(rev) {
+  shell("anti-addiction", skeletonCardHtml(5), { title: "防沉迷管控", back: "home" });
+  const [cfg, stats] = await Promise.all([
+    api("anti-addiction/config"),
+    api(`anti-addiction/stats?days=${aaDays}&q=`),
+  ]);
+  if (rev !== revision) return;
+  aaConfig = cfg;
+
+  const body = `
+  <div class="hero-row">
+    <div>
+      <h1>防沉迷管控</h1>
+      <p>限制学生浏览「天气」与「资讯」的每日总时长与工作日开放时段（学习通知、填报与反馈不受影响）</p>
+    </div>
+  </div>
+  <div class="stack">
+    <form id="aa-config-form" class="card stack">
+      <h2>规则配置</h2>
+      <div class="perm-row">
+        <label class="perm-check"><input type="checkbox" name="enabled" ${cfg.enabled ? "checked" : ""}><span>启用学生防沉迷管控</span></label>
+      </div>
+      <label>每日可使用总时长（分钟，0–1440，天气与资讯合并计算）
+        <input type="number" name="daily_limit_minutes" min="0" max="1440" required value="${Number(cfg.daily_limit_minutes ?? 30)}">
+      </label>
+      <div class="stack" style="gap:8px;">
+        <div class="flex" style="justify-content:space-between;">
+          <span class="setting-label">工作日开放时段（周一至周五，北京时间）</span>
+          ${btn("aa-add-window", `${icon("plus")}添加时段`, "soft")}
+        </div>
+        <div id="aa-windows-list" class="aa-window-list"></div>
+      </div>
+      <div class="perm-row">
+        <label class="perm-check"><input type="checkbox" name="weekend_all_day" ${cfg.weekend_all_day ? "checked" : ""}><span>休息日全天开放（周六、周日不受工作日时段限制）</span></label>
+      </div>
+      <div class="flex">
+        <button type="submit" class="primary">保存防沉迷配置</button>
+      </div>
+    </form>
+
+    <section id="aa-stats-card" class="card stack">
+      <div class="flex" style="justify-content:space-between;">
+        <h2>学生使用统计</h2>
+        <div class="flex">
+          <div class="filter-chips" role="tablist" aria-label="统计周期">
+            ${btn("aa-days:7", "近 7 天", "chip-btn" + (aaDays === 7 ? " active" : ""))}
+            ${btn("aa-days:30", "近 30 天", "chip-btn" + (aaDays === 30 ? " active" : ""))}
+          </div>
+          ${btn("aa-refresh", `${icon("refresh")}<span>刷新</span>`, "soft")}
+        </div>
+      </div>
+      <input id="aa-search" placeholder="搜索学生姓名、账号或班级">
+      <div id="aa-stats-body" class="stack"></div>
+    </section>
+  </div>`;
+
+  shell("anti-addiction", body, { title: "防沉迷管控", back: "home" });
+  renderAntiAddictionWindows(cfg.weekday_windows || []);
+  renderAntiAddictionStats(stats);
+}
+
+/* ---------------- ⑦-c 管理员专属微信风格群聊 ---------------- */
+let adminChatMessages = [];
+let adminChatMembers = [];
+let adminChatHasMore = false;
+let adminChatPollTimer = null;
+let adminChatSyncing = false;
+
+function stopAdminChatPoll() {
+  if (adminChatPollTimer) {
+    clearInterval(adminChatPollTimer);
+    adminChatPollTimer = null;
   }
 }
 
-function openBatchDutiesDialog(ids) {
-  const opts = ["班长", "主席", "副主席", "部长", "副部长"];
-  let dlg = $("#batch-duties-dlg");
-  if (dlg) dlg.remove();
-  dlg = document.createElement("dialog");
-  dlg.id = "batch-duties-dlg";
-  dlg.className = "hly-dialog";
-  dlg.innerHTML = `<form method="dialog" class="stack" style="min-width:min(380px,88vw);padding:20px 22px;">
-    <div class="flex">
-      <b style="font-size:16px;">批量设置学生职务</b>
-      <div class="space"></div>
-      <button type="button" class="link" data-dlg-close>关闭</button>
-    </div>
-    <p class="muted">已选 ${ids.length} 个账号（仅学生账号生效）。不勾选任何职务并保存将清空已选学生的职务。</p>
-    <div class="choice-chip-grid" style="display:flex;flex-wrap:wrap;gap:8px;">
-      ${opts
-        .map(
-          (t) =>
-            `<label class="check-row chip-check"><input type="checkbox" name="duty" value="${t}"><span>${t}</span></label>`,
-        )
-        .join("")}
-    </div>
-    <div class="flex" style="margin-top:6px;">
-      <div class="space"></div>
-      <button type="button" class="soft" data-dlg-close>取消</button>
-      <button type="submit" class="primary">确认应用</button>
-    </div>
-  </form>`;
-  document.body.appendChild(dlg);
-  dlg.querySelectorAll("[data-dlg-close]").forEach((el) =>
-    el.addEventListener("click", () => dlg.close()),
-  );
-  dlg.addEventListener("close", () => dlg.remove());
-  dlg.querySelector("form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const duties = Array.from(dlg.querySelectorAll('input[name="duty"]:checked')).map(
-      (i) => i.value,
-    );
-    try {
-      const result = await api("accounts/batch", { ids, action: "duties", duties });
-      dlg.close();
-      accountIds.clear();
-      await loadAccounts(accOffset);
-      toast(`已批量更新 ${result.total} 个账号职务`);
-    } catch (err) {
-      toast(err.message || "批量设置职务失败", true);
+function renderAdminChatTimeline(scrollToBottom = false) {
+  const box = $("#chat-timeline");
+  if (!box) return;
+  const nearBottom =
+    scrollToBottom || box.scrollHeight - box.scrollTop - box.clientHeight < 96;
+  const parts = [];
+  if (adminChatHasMore) {
+    parts.push(`<div class="chat-more-bar">${btn("chat-older", "加载更早消息", "soft")}</div>`);
+  }
+  if (!adminChatMessages.length) {
+    parts.push(empty("暂无群聊消息", "在这里与所有管理员账号实时沟通协作"));
+  } else {
+    let lastShownTs = 0;
+    adminChatMessages.forEach((m) => {
+      if (!lastShownTs || m.created - lastShownTs >= 300) {
+        parts.push(`<div class="chat-time-divider">${date(m.created, true)}</div>`);
+        lastShownTs = m.created;
+      }
+      if (m.deleted) {
+        parts.push(
+          `<div class="chat-recalled">${m.sender === me.id ? "你" : esc(m.sender_name)} 撤回了一条消息</div>`,
+        );
+        return;
+      }
+      const isSelf = m.sender === me.id;
+      parts.push(`<div class="chat-row ${isSelf ? "is-self" : "is-other"}" data-chat-id="${m.id}">
+        <span class="chat-avatar" title="${esc(m.sender_name)}">${safeInitial(m.sender_name)}</span>
+        <div class="chat-col">
+          <div class="chat-sender-meta">
+            <b>${esc(m.sender_name)}</b>
+            <span>${esc(date(m.created).slice(6))}</span>
+          </div>
+          <div class="chat-bubble-wrap">
+            <div class="chat-bubble">${esc(m.body)}</div>
+            ${isSelf ? `<button type="button" class="chat-recall-btn" data-action="chat-recall:${m.id}" aria-label="撤回消息">撤回</button>` : ""}
+          </div>
+        </div>
+      </div>`);
+    });
+  }
+  box.innerHTML = parts.join("");
+  if (nearBottom) {
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+function renderAdminChatHeaderMeta() {
+  const countEl = $("#chat-member-count");
+  const pillsEl = $("#chat-members-pills");
+  if (countEl) countEl.textContent = `${adminChatMembers.length} 位管理员`;
+  if (pillsEl) {
+    pillsEl.innerHTML = adminChatMembers
+      .map((u) => `<span class="chat-member-chip" title="${esc(u.username)}"><i>${safeInitial(u.name)}</i><span>${esc(u.name)}</span></span>`)
+      .join("");
+  }
+}
+
+async function syncAdminChatLatest(forceScroll = false) {
+  if (!me || me.role !== "admin" || currentRoute !== "admin-chat" || adminChatSyncing) return;
+  adminChatSyncing = true;
+  try {
+    const lastId = adminChatMessages.length ? adminChatMessages[adminChatMessages.length - 1].id : 0;
+    const res = await api(lastId ? `admin-chat/messages?after=${lastId}&limit=100` : "admin-chat/messages?limit=50");
+    if (currentRoute !== "admin-chat") return;
+    adminChatMembers = res.members || adminChatMembers;
+    let changed = false;
+    if (!lastId) {
+      adminChatMessages = res.messages || [];
+      adminChatHasMore = Boolean(res.has_more);
+      changed = true;
+    } else {
+      const recalledSet = new Set(res.recalled_ids || []);
+      adminChatMessages.forEach((m) => {
+        if (!m.deleted && recalledSet.has(m.id)) {
+          m.deleted = true;
+          m.body = "";
+          changed = true;
+        }
+      });
+      const existing = new Set(adminChatMessages.map((m) => m.id));
+      (res.messages || []).forEach((m) => {
+        if (!existing.has(m.id)) {
+          adminChatMessages.push(m);
+          changed = true;
+        }
+      });
     }
-  });
-  dlg.showModal();
+    renderAdminChatHeaderMeta();
+    if (changed) renderAdminChatTimeline(forceScroll);
+  } finally {
+    adminChatSyncing = false;
+  }
+}
+
+async function loadOlderAdminChat() {
+  if (!adminChatMessages.length || !adminChatHasMore) return;
+  const firstId = adminChatMessages[0].id;
+  const box = $("#chat-timeline");
+  const prevH = box ? box.scrollHeight : 0;
+  const res = await api(`admin-chat/messages?before=${firstId}&limit=50`);
+  if (currentRoute !== "admin-chat") return;
+  const existing = new Set(adminChatMessages.map((m) => m.id));
+  const prepended = (res.messages || []).filter((m) => !existing.has(m.id));
+  adminChatMessages = [...prepended, ...adminChatMessages];
+  adminChatHasMore = Boolean(res.has_more);
+  renderAdminChatTimeline(false);
+  if (box) box.scrollTop = Math.max(0, box.scrollHeight - prevH);
+}
+
+async function adminChatView(rev) {
+  stopAdminChatPoll();
+  adminChatMessages = [];
+  adminChatMembers = [];
+  adminChatHasMore = false;
+  const body = `
+  <section class="chat-shell">
+    <div class="chat-head">
+      <div class="chat-head-left">
+        <span class="quick-glyph" style="width:36px;height:36px;">${icon("chat")}</span>
+        <div>
+          <h2>管理员群聊</h2>
+          <small id="chat-member-count">正在连接…</small>
+        </div>
+      </div>
+      <div class="chat-members-pills" id="chat-members-pills"></div>
+      <div class="flex" style="gap:6px;">
+        ${btn("chat-refresh", `${icon("refresh")}<span>刷新</span>`, "soft")}
+      </div>
+    </div>
+    <div class="chat-timeline" id="chat-timeline" aria-live="polite">
+      ${skeletonRows(4)}
+    </div>
+    <form class="chat-composer" id="admin-chat-form">
+      <textarea name="body" maxlength="2000" rows="1" placeholder="输入群聊消息，Enter 发送、Shift+Enter 换行" required enterkeyhint="send"></textarea>
+      <button type="submit" class="primary">发送</button>
+    </form>
+  </section>`;
+  shell("admin-chat", body, { title: "管理员群聊", back: "home" });
+
+  const data = await api("admin-chat/messages?limit=50");
+  if (rev !== revision || currentRoute !== "admin-chat") return;
+  adminChatMessages = data.messages || [];
+  adminChatMembers = data.members || [];
+  adminChatHasMore = Boolean(data.has_more);
+  renderAdminChatHeaderMeta();
+  renderAdminChatTimeline(true);
+
+  adminChatPollTimer = setInterval(() => {
+    if (!document.hidden && currentRoute === "admin-chat" && me && me.role === "admin") {
+      syncAdminChatLatest(false).catch(() => {});
+    }
+  }, 6000);
 }
 
 /* ---------------- 路由 ---------------- */
 async function render() {
+  stopUsageHeartbeat();
+  stopAdminChatPoll();
   closeLightbox();
   $("#pdf-preview")?.close();
   importPreview = null;
@@ -4342,43 +6523,59 @@ async function render() {
     );
   }
   if (about) return aboutView();
-  if (page === "settings") return settingsView();
+  if (page === "settings") {
+    if (k === "features") return featureSwitchesView();
+    return settingsView();
+  }
   if (!me) return loginView();
   if (me.must_change || page === "password") return passwordView();
   if (page === "profile") return profile();
-  if (page === "weather") return weatherView();
-  if (page === "scheduled" && !student()) return scheduledView(rev);
+  if (page === "weather" || page === "daily") return weatherView(rev);
+  if (page === "calendar") return calendarView(rev);
+  if (page === "scheduled" && (!student() || canPublish() || canNotifyIndividual())) return scheduledView(rev, k || "");
+  if (page === "edit-schedule" && (!student() || canPublish() || canNotifyIndividual()) && /^\d+$/.test(k)) {
+    const task = await api("scheduled-posts/" + k);
+    if (rev !== revision) return;
+    return composer(task.kind, rev, null, task);
+  }
   if (page === "accounts" && canManage()) return accountView(rev);
   if (page === "moderation" && canModerate()) return moderationView(rev);
+  if (page === "anti-addiction" && canAntiAddiction()) return antiAddictionView(rev);
+  if (page === "admin-chat" && me.role === "admin") return adminChatView(rev);
   if (
     page === "create" &&
-    canPublish() &&
+    canPublishKind(k) &&
     ["notice", "feedback", "news", "form", "survey"].includes(k)
   ) {
     return composer(k, rev);
   }
   if (page === "write" && student()) return writeMessage(rev);
-  if (page === "edit" && canPublish() && /^\d+$/.test(k)) {
+  if (page === "edit" && (canPublish() || canNotifyIndividual()) && /^\d+$/.test(k)) {
     return editPostView(k, rev);
   }
   if (page === "detail" && /^\d+$/.test(k)) return detail(k, back, rev);
   if (page === "message" && /^\d+$/.test(k)) return message(k, back, rev);
-  if (root.querySelector(".shell") && ["home", "news", "notice", "tools", "feedback", "weather"].includes(page || "home")) {
+  if (root.querySelector(".shell") && ["home", "news", "notice", "tools", "feedback", "weather", "admin-chat"].includes(page || "home")) {
     syncNavActive(page || "home");
   }
-  counts = await api("home");
-  if (rev !== revision) return;
+  const countsPromise = api("home")
+    .then((c) => {
+      counts = c;
+      if (rev === revision) syncNavBadges();
+      return c;
+    })
+    .catch(() => counts);
   if (
     ["news", "notice", "tools", "feedback"].includes(page) ||
-    (page === "posts" && !student()) ||
+    (page === "posts" && (!student() || canPublish() || canNotifyIndividual())) ||
     (page === "todo" && student())
   ) {
-    return listing(page, k, rev);
+    return listing(page, k, rev, countsPromise);
   }
   if (page && page !== "home") {
     history.replaceState(null, "", "#home");
   }
-  return home(rev);
+  return home(rev, countsPromise);
 }
 
 /* ---------------- 事件处理 ---------------- */
@@ -4424,15 +6621,30 @@ function openLightbox(src, triggerEl = null) {
   closeBtn.focus({ preventScroll: true });
 }
 
+let cachedTopbarEl = null;
+let lastTopbarScrolled = null;
+
 function updateTopbarScroll() {
-  const tb = document.querySelector(".topbar");
-  if (!tb) return;
-  tb.classList.toggle("is-scrolled", window.scrollY > 4);
+  if (!cachedTopbarEl || !cachedTopbarEl.isConnected) {
+    cachedTopbarEl = document.querySelector(".topbar");
+    lastTopbarScrolled = null;
+  }
+  if (!cachedTopbarEl) return;
+  const scrolled = window.scrollY > 4;
+  if (scrolled !== lastTopbarScrolled) {
+    lastTopbarScrolled = scrolled;
+    cachedTopbarEl.classList.toggle("is-scrolled", scrolled);
+  }
 }
 
 async function action(el) {
   const [key, ...rest] = el.dataset.action.split(":");
   const value = rest.join(":");
+  if (key === "reload-page") {
+    el.classList.add("is-spinning");
+    location.reload();
+    return;
+  }
   if (key === "mode") {
     return toggleMode(el);
   }
@@ -4447,6 +6659,38 @@ async function action(el) {
   }
   if (key === "toggle-mood") {
     return applyMood(!moodEnabled, { notify: true, persist: true });
+  }
+  if (key === "toggle-glass") {
+    return applyGlass(!glassEnabled, { notify: true, persist: true });
+  }
+  if (key === "reset-feature-switches") {
+    FEATURE_SWITCHES.forEach((s) => s.set(s.def, { notify: false, persist: true }));
+    toast("已恢复全部功能开关默认设置");
+    return;
+  }
+  if (key === "chat-older") return loadOlderAdminChat();
+  if (key === "chat-refresh") {
+    await syncAdminChatLatest(true);
+    toast("群聊已刷新");
+    return;
+  }
+  if (key === "chat-recall") {
+    const ok = await confirmActionModal({
+      title: "撤回群聊消息",
+      message: "确认撤回这条管理员群聊消息？",
+      confirmText: "确认撤回",
+      danger: true,
+    });
+    if (!ok) return;
+    await api("admin-chat/messages/" + value, null, "DELETE");
+    const target = adminChatMessages.find((m) => String(m.id) === String(value));
+    if (target) {
+      target.deleted = true;
+      target.body = "";
+      renderAdminChatTimeline(false);
+    }
+    toast("已撤回消息");
+    return;
   }
   if (key === "toggle-pwd") {
     const input = el.closest(".pwd-wrap")?.querySelector("input");
@@ -4467,8 +6711,60 @@ async function action(el) {
     return;
   }
   if (key === "xlsx") return downloadXlsx(value);
+  if (key === "cal-open-ym") {
+    return openCalendarYmModal();
+  }
+  if (key === "cal-prev") {
+    const [ny, nm] = shiftMonth(calViewYear, calViewMonth, -1);
+    switchCalendarMonth(ny, nm);
+    return;
+  }
+  if (key === "cal-next") {
+    const [ny, nm] = shiftMonth(calViewYear, calViewMonth, 1);
+    switchCalendarMonth(ny, nm);
+    return;
+  }
+  if (key === "cal-today") {
+    const d = new Date();
+    calSelectedDate = todayYmd();
+    switchCalendarMonth(d.getFullYear(), d.getMonth() + 1);
+    return;
+  }
+  if (key === "cal-pick") {
+    calSelectedDate = value;
+    rerenderCalendarSlot(true);
+    return;
+  }
+  if (key === "cal-toggle-form") {
+    calShowForm = !calShowForm;
+    if (!calShowForm) calFormDraft = null;
+    rerenderCalendarSlot(false);
+    return;
+  }
+  if (key === "cal-del") {
+    const ok = await confirmActionModal({
+      title: "删除日历待办/活动",
+      message: "确认删除这条日历待办/活动吗？删除后无法恢复。",
+      confirmText: "确认删除",
+      danger: true,
+    });
+    if (!ok) return;
+    await api("calendar/" + value, null, "DELETE");
+    removeEventFromCache(value);
+    rerenderCalendarSlot(true);
+    loadCalendarMonth(calViewYear, calViewMonth, true).catch(() => {});
+    toast("已删除待办/活动");
+    return;
+  }
+  if (key === "edit-schedule") return go("edit-schedule/" + value);
   if (key === "cancel-schedule") {
-    if (!confirm("移除这条定时发布记录？")) return;
+    const ok = await confirmActionModal({
+      title: "移除定时发布记录",
+      message: "确认移除这条定时发布记录？未发送的任务将随之取消。",
+      confirmText: "确认移除",
+      danger: true,
+    });
+    if (!ok) return;
     await api("scheduled-posts/" + value, null, "DELETE");
     await render();
     return;
@@ -4480,6 +6776,9 @@ async function action(el) {
     return login({ username: value, password: "DemoOnly2026" });
   }
   if (key === "logout") {
+    disconnectLiveSocket();
+    stopUsageHeartbeat();
+    lastAntiAddictionStatus = null;
     try {
       await api("logout", {});
     } catch (err) {
@@ -4624,7 +6923,7 @@ async function action(el) {
   if (key === "next") return findStudents(+value);
   if (key === "template") {
     return download(
-      "红柳云账号导入模板.csv",
+      "石榴云账号导入模板.csv",
       header +
         "\r\ns001,示例同学,学生,高一,1班,否\r\n" +
         (me.role === "admin" ? "t001,示例老师,教师,高一,1班,否\r\n" : ""),
@@ -4640,55 +6939,151 @@ async function action(el) {
     );
   }
   if (key === "page") return loadAccounts(+value);
-  if (key === "batch") return batch(value);
-  if (key === "open-weather") return openWeatherDialog();
-  if (key === "refresh-weather") {
-    toast("正在刷新最新天气…");
-    ensureWeatherLoaded(true);
+  if (key === "aa-add-window") {
+    const wins = readAntiAddictionWindows();
+    if (wins.length >= 12) return toast("最多配置 12 个开放时段");
+    wins.push({ start: "12:00", end: "13:30" });
+    renderAntiAddictionWindows(wins);
     return;
   }
+  if (key === "aa-del-window") {
+    el.closest(".aa-window-row")?.remove();
+    const wins = readAntiAddictionWindows();
+    if (!wins.length) renderAntiAddictionWindows([]);
+    return;
+  }
+  if (key === "aa-days") {
+    aaDays = Number(value) === 30 ? 30 : 7;
+    $$('[data-action^="aa-days:"]').forEach((b) =>
+      b.classList.toggle("active", b.dataset.action === "aa-days:" + aaDays),
+    );
+    return loadAntiAddictionStats();
+  }
+  if (key === "aa-refresh") {
+    toast("正在刷新统计…");
+    return loadAntiAddictionStats();
+  }
+  if (key === "open-weather") return openWeatherDialog();
   if (key === "recall-post") {
-    if (!confirm("确认撤回并删除这条内容？撤回后已发收件箱记录将一并撤销。")) return;
+    const ok = await confirmActionModal({
+      title: "撤回并删除内容",
+      message: "确认撤回并删除这条内容？撤回后已发收件箱记录将一并撤销。",
+      confirmText: "确认撤回",
+      danger: true,
+    });
+    if (!ok) return;
     await api("posts/" + value, null, "DELETE");
     toast("已撤回内容");
     return goBack("home");
   }
   if (key === "recall-msg") {
-    if (!confirm("确认撤回这条反馈？")) return;
+    const ok = await confirmActionModal({
+      title: "撤回反馈",
+      message: "确认撤回这条反馈？",
+      confirmText: "确认撤回",
+      danger: true,
+    });
+    if (!ok) return;
     await api("messages/" + value, null, "DELETE");
     toast("已撤回反馈");
     return goBack("feedback");
   }
   if (key === "recall-reply") {
-    if (!confirm("确认撤回这条反馈回复？")) return;
+    const ok = await confirmActionModal({
+      title: "撤回回复",
+      message: "确认撤回这条反馈回复？",
+      confirmText: "确认撤回",
+      danger: true,
+    });
+    if (!ok) return;
     await api("messages/" + value + "/reply", null, "DELETE");
     toast("已撤回回复");
     return render();
   }
   if (key === "acc-tab") {
-    accTab = value;
-    $$('[data-action^="acc-tab:"]').forEach((b) =>
-      b.classList.toggle("active", b.dataset.action === "acc-tab:" + value),
-    );
-    if ($("#acc-form")) $("#acc-form").hidden = value !== "create";
-    if ($("#acc-import-pane")) $("#acc-import-pane").hidden = value !== "import";
+    if (value === "create") {
+      if (accountIds.size > 1) {
+        accountIds.clear();
+        applyAccountFormValues(null);
+        updateSelected();
+      } else if (accountIds.size === 1) {
+        const only = accountUserMap.get([...accountIds][0]);
+        if (only) applyAccountFormValues(only);
+      } else {
+        applyAccountFormValues(null);
+      }
+      switchAccTab("create");
+      return;
+    }
+    if (value === "multi") {
+      switchAccTab("multi");
+      const users = [...accountIds]
+        .map((id) => accountUserMap.get(id) || loadedAccountsCache.find((u) => u.id === id))
+        .filter(Boolean);
+      syncMultiFormFromSelection(users);
+      updateSelected();
+      return;
+    }
+    switchAccTab(value);
     return;
   }
   if (key === "edit-acc") {
-    const u = loadedAccountsCache.find((x) => x.id === Number(value));
-    if (!u) return;
-    accTab = "create";
-    $$('[data-action^="acc-tab:"]').forEach((b) =>
-      b.classList.toggle("active", b.dataset.action === "acc-tab:create"),
-    );
-    if ($("#acc-form")) $("#acc-form").hidden = false;
-    if ($("#acc-import-pane")) $("#acc-import-pane").hidden = true;
-    applyAccountFormValues(u);
+    const uid = Number(value);
+    if (!accountUserMap.has(uid) && !loadedAccountsCache.find((x) => x.id === uid)) return;
+    accountIds = new Set([uid]);
+    updateSelected({ autoSwitch: true });
     $("#acc-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
   if (key === "cancel-acc-edit") {
+    accountIds.clear();
+    updateSelected({ autoSwitch: true });
+    return;
+  }
+  if (key === "unselect-acc") {
+    accountIds.delete(Number(value));
+    updateSelected({ autoSwitch: true });
+    return;
+  }
+  if (key === "del-acc" || key === "del-editing-acc") {
+    if (me.role !== "admin") return toast("仅系统管理员可删除账号");
+    const uid = key === "del-editing-acc" ? editingAccountId : Number(value);
+    const u = accountUserMap.get(uid) || loadedAccountsCache.find((x) => x.id === uid);
+    if (!uid || !u || u.role === "admin") return toast("不可删除此账号");
+    const ok = await confirmActionModal({
+      title: "永久删除账号",
+      message: `确认永久删除账号「${u.name} (${u.username})」？该账号的会话、收件记录、反馈与发布内容将被一并清除，无法恢复。`,
+      confirmText: "确认删除",
+      danger: true,
+    });
+    if (!ok) return;
+    await api("accounts/" + uid, null, "DELETE");
+    accountIds.delete(uid);
+    accountUserMap.delete(uid);
+    if (editingAccountId === uid) applyAccountFormValues(null);
+    await loadAccounts(accOffset);
+    updateSelected({ autoSwitch: true });
+    toast(`已删除账号 ${u.name}`);
+    return;
+  }
+  if (key === "batch-del-acc") {
+    if (me.role !== "admin") return toast("仅系统管理员可删除账号");
+    const ids = [...accountIds];
+    if (!ids.length) return toast("请先在右侧勾选要删除的账号");
+    const ok = await confirmActionModal({
+      title: "批量永久删除账号",
+      message: `确认永久删除已勾选的 ${ids.length} 个账号？相关会话、收件记录、反馈与发布内容将被一并清除，无法恢复。`,
+      confirmText: `确认删除 (${ids.length})`,
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await api("accounts/batch-delete", { ids });
+    ids.forEach((id) => accountUserMap.delete(id));
+    accountIds.clear();
     applyAccountFormValues(null);
+    await loadAccounts(0);
+    updateSelected({ autoSwitch: true });
+    toast(`已删除 ${res.deleted} 个账号`);
     return;
   }
   if (key === "mod-kind") {
@@ -4713,21 +7108,32 @@ async function action(el) {
     return loadModerationItems(modOffset);
   }
   if (key === "mod-del-post") {
-    if (!confirm("确认从全站永久删除这条内容？")) return;
+    const ok = await confirmActionModal({
+      title: "全站永久删除",
+      message: "确认从全站永久删除这条内容？所有收件箱记录将同步移除。",
+      confirmText: "永久删除",
+      danger: true,
+    });
+    if (!ok) return;
     await api("posts/" + value, null, "DELETE");
     toast("已删除内容");
     return loadModerationItems(modOffset);
   }
   if (key === "mod-del-msg") {
-    if (!confirm("确认从全站永久删除这条反馈？")) return;
+    const ok = await confirmActionModal({
+      title: "全站永久删除反馈",
+      message: "确认从全站永久删除这条反馈？",
+      confirmText: "永久删除",
+      danger: true,
+    });
+    if (!ok) return;
     await api("messages/" + value, null, "DELETE");
     toast("已删除反馈");
     return loadModerationItems(modOffset);
   }
   if (key === "clear") {
     accountIds.clear();
-    $$(".acc").forEach((c) => (c.checked = false));
-    updateSelected();
+    updateSelected({ autoSwitch: true });
   }
 }
 
@@ -4736,12 +7142,15 @@ async function submit(form, opts = {}) {
     data = Object.fromEntries(values);
   if (form.id === "login") return login(data);
   if (form.id === "password") {
-    if (String(data.new || "").trim().length < 10) {
-      throw Error("新密码至少需要 10 位有效字符");
+    if (String(data.new || "").trim().length < 6) {
+      throw Error("新密码至少需要 6 位有效字符");
     }
     if (data.new === data.old) throw Error("请使用不同于原密码的新密码");
     if (data.new !== data.confirm) throw Error("两次密码不一致");
     await api("password", { old: data.old, new: data.new });
+    disconnectLiveSocket();
+    stopUsageHeartbeat();
+    lastAntiAddictionStatus = null;
     clearUserSessionData();
     me = null;
     toast("密码已修改，请重新登录");
@@ -4769,13 +7178,13 @@ async function submit(form, opts = {}) {
       }
     }
     const st = getAnswerCompletion(form);
-    if (
-      !opts.skipConfirm &&
-      !confirm(
-        `确认提交「${current.title}」？\n已答 ${st.answered}/${st.total} 题${st.skippedOpt ? `（${st.skippedOpt} 道选填未填）` : ""}，实名提交后不可修改。`,
-      )
-    ) {
-      return;
+    if (!opts.skipConfirm) {
+      const ok = await confirmActionModal({
+        title: `提交${label[current.kind] || "问卷"}`,
+        message: `确认提交「${current.title}」？已答 ${st.answered}/${st.total} 题${st.skippedOpt ? `（${st.skippedOpt} 道选填未填）` : ""}，实名提交后不可修改。`,
+        confirmText: "确认提交",
+      });
+      if (!ok) return;
     }
     const answers = current.questions.map((q, i) => {
       const sel = values.getAll("q" + i);
@@ -4829,6 +7238,28 @@ async function submit(form, opts = {}) {
       throw err;
     }
   }
+  if (form.id === "admin-chat-form") {
+    const text = String(data.body || "").trim();
+    if (!text) return;
+    const msg = await api("admin-chat/messages", { body: text });
+    if (form.elements.body) {
+      form.elements.body.value = "";
+      form.elements.body.focus({ preventScroll: true });
+    }
+    if (msg && msg.id && !adminChatMessages.some((m) => m.id === msg.id)) {
+      adminChatMessages.push(msg);
+    }
+    renderAdminChatTimeline(true);
+    return;
+  }
+  if (form.id === "reply-followup") {
+    const text = String(data.body || "").trim();
+    if (!text) throw Error("请填写回复内容");
+    await api("messages/" + form.dataset.id + "/followup", { body: text });
+    toast("已发送回复");
+    await render();
+    return;
+  }
   if (form.id === "reply") {
     if (!String(data.body || "").trim()) throw Error("请填写回复内容");
     const path = "messages/" + form.dataset.id + "/reply";
@@ -4856,21 +7287,15 @@ async function submit(form, opts = {}) {
     const username = String(form.elements.username.value || "").trim();
     const name = String(form.elements.name.value || "").trim();
     const password = String(form.elements.password.value || "").trim();
+    if (password && password.length < 6) {
+      throw Error(editingAccountId ? "新密码至少需要 6 位" : "自定义密码至少需要 6 位");
+    }
     const roleVal = form.elements.role.value || "student";
     const grade = String(form.elements.grade.value || "").trim();
     const room = String(form.elements.room.value || "").trim();
     const department = form.elements.department.value || "";
     const titles = $$(".acc-title-chk:checked").map((c) => c.value);
-    const scopeChecked = form.querySelector('input[name="p_scope"]:checked');
-    const permsPayload = {
-      publish: Boolean(form.elements.p_publish?.checked),
-      publish_scope: scopeChecked ? scopeChecked.value : "class",
-      notify_individual: Boolean(form.elements.p_notify_ind?.checked),
-      reply_feedback: Boolean(form.elements.p_reply?.checked),
-      manage_accounts: Boolean(form.elements.p_manage?.checked),
-      view_summary: Boolean(form.elements.p_summary?.checked),
-      moderate: Boolean(form.elements.p_moderate?.checked),
-    };
+    const permsPayload = readPermControls(form, "p");
     if (editingAccountId) {
       await api("accounts/" + editingAccountId, {
         name,
@@ -4880,11 +7305,13 @@ async function submit(form, opts = {}) {
         room,
         department,
         titles,
+        active: form.elements.active ? form.elements.active.value !== "0" : true,
         perms: permsPayload,
       }, "PATCH");
       toast("已更新账号信息");
-      applyAccountFormValues(null);
+      accountIds.clear();
       await loadAccounts(accOffset);
+      updateSelected({ autoSwitch: true });
       return;
     }
     const res = await api("accounts", {
@@ -4907,13 +7334,118 @@ async function submit(form, opts = {}) {
     await loadAccounts(0);
     return;
   }
+  if (form.id === "acc-multi-form") {
+    const ids = [...accountIds];
+    if (!ids.length || ids.length > 100) {
+      throw Error("请先在右侧账号名录勾选 1 至 100 个账号");
+    }
+    const applyActive = Boolean(form.elements.apply_active?.checked);
+    const applyPassword = Boolean(form.elements.apply_password?.checked);
+    const applyRole = Boolean(form.elements.apply_role?.checked);
+    const applyGradeRoom = Boolean(form.elements.apply_grade_room?.checked);
+    const applyDepartment = Boolean(form.elements.apply_department?.checked);
+    const applyPerms = Boolean(form.elements.apply_perms?.checked);
+    if (
+      !applyActive &&
+      !applyPassword &&
+      !applyRole &&
+      !applyGradeRoom &&
+      !applyDepartment &&
+      !applyPerms
+    ) {
+      throw Error("请至少勾选一项“修改此项”后再应用");
+    }
+    const passwordMode = applyPassword
+      ? form.elements.multi_password_mode?.value || "keep"
+      : "keep";
+    const passwordVal =
+      passwordMode === "set" ? String(form.elements.multi_password?.value || "").trim() : "";
+    if (passwordMode === "set" && passwordVal.length < 6) {
+      throw Error("统一设置的密码至少需要 6 位");
+    }
+    const gradeEl = form.elements.multi_grade;
+    const roomEl = form.elements.multi_room;
+    const gradeTouched = Boolean(gradeEl?.dataset.touched);
+    const roomTouched = Boolean(roomEl?.dataset.touched);
+    const applyGrade = applyGradeRoom && (gradeTouched || !roomTouched);
+    const applyRoom = applyGradeRoom && (roomTouched || !gradeTouched);
+
+    const payload = {
+      ids,
+      apply_active: applyActive,
+      active: form.elements.multi_active?.value !== "0",
+      password_mode: passwordMode,
+      password: passwordVal,
+      apply_role: applyRole,
+      role: applyRole ? form.elements.multi_role?.value || "student" : null,
+      apply_grade: applyGrade,
+      grade: applyGrade ? String(gradeEl?.value || "").trim() : "",
+      apply_room: applyRoom,
+      room: applyRoom ? String(roomEl?.value || "").trim() : "",
+      apply_department: applyDepartment,
+      department: applyDepartment ? form.elements.multi_department?.value || "" : "",
+      titles: applyDepartment ? $$(".acc-multi-title-chk:checked").map((c) => c.value) : [],
+      apply_perms: applyPerms,
+      perms: applyPerms ? readPermControls(form, "mp") : null,
+    };
+    const ok = await confirmActionModal({
+      title: "批量修改账号",
+      message: `确认将当前勾选的修改项批量应用到 ${ids.length} 个账号？原登录会话可能会失效。`,
+      confirmText: "确认应用",
+    });
+    if (!ok) return;
+    const result = await api("accounts/batch-edit", payload);
+    if (result.credentials && result.credentials.length) {
+      showCredentials(result.credentials);
+      return;
+    }
+    accountIds.clear();
+    await loadAccounts(accOffset);
+    updateSelected({ autoSwitch: true });
+    toast(`已批量更新 ${result.total} 个账号`);
+    return;
+  }
+  if (form.id === "aa-config-form") {
+    const enabled = Boolean(form.elements.enabled?.checked);
+    const dailyLimit = Number(form.elements.daily_limit_minutes?.value);
+    if (!Number.isFinite(dailyLimit) || dailyLimit < 0 || dailyLimit > 1440) {
+      throw Error("每日总时长需为 0 到 1440 之间的整数");
+    }
+    const weekdayWindows = readAntiAddictionWindows();
+    for (let i = 0; i < weekdayWindows.length; i++) {
+      const w = weekdayWindows[i];
+      if (!w.start || !w.end || w.start >= w.end) {
+        throw Error(`第 ${i + 1} 个开放时段的结束时间必须晚于开始时间`);
+      }
+    }
+    const weekendAllDay = Boolean(form.elements.weekend_all_day?.checked);
+    const saved = await api(
+      "anti-addiction/config",
+      {
+        enabled,
+        daily_limit_minutes: Math.round(dailyLimit),
+        weekday_windows: weekdayWindows,
+        weekend_all_day: weekendAllDay,
+      },
+      "PUT",
+    );
+    aaConfig = saved;
+    renderAntiAddictionWindows(saved.weekday_windows || []);
+    toast("防沉迷规则已保存");
+    return;
+  }
   if (form.id === "import") {
     const csv = await importText(form.elements.file.files[0]);
     previewCsvImport(csv);
     if (csvPreviewErrors > 0) {
       throw Error(`CSV 预检发现 ${csvPreviewErrors} 处错误，请按上方表格修正后再导入`);
     }
-    if (confirm("确认导入该文件中的账号？请先核对角色、年级、班级和管理权限。")) {
+    const ok = await confirmActionModal({
+      title: "确认导入账号名单",
+      message: "确认导入该文件中的账号？请先核对角色、年级、班级和管理权限。",
+      confirmText: "确认导入",
+    });
+    if (ok) {
       showCredentials(await api("accounts/import", { csv }));
     }
   }
@@ -4933,9 +7465,20 @@ async function busy(button, fn) {
 
 root.addEventListener("click", (e) => {
   const el = e.target.closest("[data-action]");
-  if (!el) return;
-  if (el.matches("a[data-action]")) e.preventDefault();
-  busy(el, () => action(el));
+  if (el) {
+    if (el.matches("a[data-action]")) e.preventDefault();
+    busy(el, () => action(el));
+    return;
+  }
+  const accRow = e.target.closest(".acc-item-row[data-uid]");
+  if (accRow && !e.target.closest("input, button, a, label")) {
+    const chk = accRow.querySelector(".acc");
+    if (!chk) return;
+    const uid = Number(accRow.dataset.uid);
+    if (accountIds.has(uid)) accountIds.delete(uid);
+    else accountIds.add(uid);
+    updateSelected({ autoSwitch: true });
+  }
 });
 
 root.addEventListener("submit", (e) => {
@@ -4980,6 +7523,9 @@ root.addEventListener("change", async (e) => {
       if ($("#mode")) $("#mode").value = el.value;
       await changeRange();
     }
+    if (el.id === "pub-kind" && el.closest("#publish")) {
+      return go("create/" + el.value);
+    }
     if (el.closest("#acc-form")) {
       if (el.name === "department") {
         renderAccountTitles(el.value, []);
@@ -4987,25 +7533,64 @@ root.addEventListener("change", async (e) => {
         const f = el.closest("#acc-form");
         delete f.dataset.manualScope;
         const dp = defaultAccountPermsForRole(el.value, f);
-        if (f.elements.p_publish) f.elements.p_publish.checked = dp.publish;
-        const sr = f.querySelector(`input[name="p_scope"][value="${dp.publish_scope}"]`);
-        if (sr) sr.checked = true;
-        if (f.elements.p_notify_ind) f.elements.p_notify_ind.checked = dp.notify_individual;
-        if (f.elements.p_reply) f.elements.p_reply.checked = dp.reply_feedback;
-        if (f.elements.p_manage) f.elements.p_manage.checked = dp.manage_accounts;
-        if (f.elements.p_summary) f.elements.p_summary.checked = dp.view_summary;
-        if (f.elements.p_moderate) f.elements.p_moderate.checked = dp.moderate;
-      } else if (el.name === "p_scope") {
+        applyPermControls(f, "p", dp);
+      } else if (el.name === "p_scope" || el.name === "p_manage_scope") {
         el.form.dataset.manualScope = "1";
       } else if (el.classList.contains("acc-title-chk") && el.value === "无" && el.checked) {
         $$(".acc-title-chk").forEach((c) => {
           if (c !== el) c.checked = false;
         });
+        syncChoicePills($("#acc-titles-box"));
       } else if (el.classList.contains("acc-title-chk") && el.value !== "无" && el.checked) {
         $$(".acc-title-chk").forEach((c) => {
           if (c.value === "无") c.checked = false;
         });
+        syncChoicePills($("#acc-titles-box"));
       }
+      syncPermScopeState(el.form, "p");
+    }
+    if (el.closest("#acc-multi-form")) {
+      const block = el.closest(".multi-field-block");
+      if (el.classList.contains("multi-apply-chk")) {
+        if (block) block.classList.toggle("is-enabled", el.checked);
+        if (el.name === "apply_password" && !el.checked) {
+          const mf = el.closest("#acc-multi-form");
+          if (mf.elements.multi_password_mode) mf.elements.multi_password_mode.value = "keep";
+          if (mf.elements.multi_password) {
+            mf.elements.multi_password.hidden = true;
+            mf.elements.multi_password.value = "";
+          }
+        }
+      } else if (block) {
+        const chk = block.querySelector(".multi-apply-chk");
+        if (chk && !chk.disabled) {
+          chk.checked = true;
+          block.classList.add("is-enabled");
+        }
+      }
+      if (el.name === "multi_password_mode") {
+        const mf = el.closest("#acc-multi-form");
+        if (mf.elements.multi_password) {
+          mf.elements.multi_password.hidden = el.value !== "set";
+        }
+      }
+      if (el.name === "multi_department") {
+        renderAccountTitles(el.value, [], "#acc-multi-titles-box", "acc-multi-title-chk");
+      } else if (el.classList.contains("acc-multi-title-chk") && el.value === "无" && el.checked) {
+        $$(".acc-multi-title-chk").forEach((c) => {
+          if (c !== el) c.checked = false;
+        });
+        syncChoicePills($("#acc-multi-titles-box"));
+      } else if (el.classList.contains("acc-multi-title-chk") && el.value !== "无" && el.checked) {
+        $$(".acc-multi-title-chk").forEach((c) => {
+          if (c.value === "无") c.checked = false;
+        });
+        syncChoicePills($("#acc-multi-titles-box"));
+      }
+      if (el.name === "multi_grade" || el.name === "multi_room") {
+        el.dataset.touched = "1";
+      }
+      syncPermScopeState(el.form, "mp");
     }
     if (el.id === "mode") await changeRange();
     if (el.id === "grade") rooms();
@@ -5027,12 +7612,12 @@ root.addEventListener("change", async (e) => {
         if (checked) accountIds.add(+c.value);
         else accountIds.delete(+c.value);
       });
-      updateSelected();
+      updateSelected({ autoSwitch: true });
     }
     if (el.classList.contains("acc")) {
       if (el.checked) accountIds.add(+el.value);
       else accountIds.delete(+el.value);
-      updateSelected();
+      updateSelected({ autoSwitch: true });
     }
   } catch (e) {
     toast(e.message);
@@ -5062,12 +7647,13 @@ function scheduleDraftSave(form) {
 
 let timer;
 root.addEventListener("input", (e) => {
-  if (["search", "find", "mod-search"].includes(e.target.id)) {
+  if (["search", "find", "mod-search", "aa-search"].includes(e.target.id)) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (e.target.isConnected) {
         if (e.target.id === "search") findStudents().catch((err) => toast(err.message));
         else if (e.target.id === "find") loadAccounts(0).catch((err) => toast(err.message));
+        else if (e.target.id === "aa-search") loadAntiAddictionStats().catch((err) => toast(err.message));
         else loadModerationItems(0).catch((err) => toast(err.message));
       }
     }, 250);
@@ -5075,7 +7661,22 @@ root.addEventListener("input", (e) => {
   const account = e.target.closest("#acc-form");
   if (account && !editingAccountId && !account.dataset.manualScope &&
       account.elements.role.value === "teacher" && ["grade", "room"].includes(e.target.name)) {
-    account.elements.p_scope.value = defaultTeacherScope(account);
+    const sc = defaultTeacherScope(account);
+    const sr = account.querySelector(`input[name="p_scope"][value="${sc}"]`);
+    if (sr) sr.checked = true;
+    const msr = account.querySelector(`input[name="p_manage_scope"][value="${sc}"]`);
+    if (msr) msr.checked = true;
+  }
+  const multiBlock = e.target.closest("#acc-multi-form .multi-field-block");
+  if (multiBlock && !e.target.classList.contains("multi-apply-chk")) {
+    const chk = multiBlock.querySelector(".multi-apply-chk");
+    if (chk && !chk.disabled) {
+      chk.checked = true;
+      multiBlock.classList.add("is-enabled");
+    }
+    if (e.target.name === "multi_grade" || e.target.name === "multi_room") {
+      e.target.dataset.touched = "1";
+    }
   }
   const form = e.target.closest("form[data-draft-scope]");
   if (form) {
@@ -5092,6 +7693,21 @@ window.addEventListener("online", () => {
 window.addEventListener("offline", () => {
   updateNetBar();
   toast("网络已断开，填写内容将自动暂存");
+});
+
+root.addEventListener("keydown", (e) => {
+  if (
+    e.key === "Enter" &&
+    !e.shiftKey &&
+    !e.isComposing &&
+    e.target &&
+    e.target.closest("#admin-chat-form") &&
+    e.target.tagName === "TEXTAREA"
+  ) {
+    e.preventDefault();
+    const form = e.target.closest("#admin-chat-form");
+    if (form) form.requestSubmit();
+  }
 });
 
 window.addEventListener("scroll", updateTopbarScroll, { passive: true });
@@ -5128,14 +7744,95 @@ window.addEventListener("storage", (e) => {
   if (e.key === MOOD_KEY || e.key === null) {
     applyMood(getSavedMood(), { persist: false, notify: false });
   }
+  if (e.key === GLASS_KEY || e.key === null) {
+    applyGlass(getSavedGlass(), { persist: false, notify: false });
+  }
 });
 
+function initStableViewportLock() {
+  const rootEl = document.documentElement;
+  let stableW = window.innerWidth;
+  let stableH = window.innerHeight;
+  let blurTimer = null;
+  let dismissTimer = null;
+  let wasKbdOpen = false;
+  let dismissingKbd = false;
+
+  const isTextEditable = (el) => {
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    if (tag === "TEXTAREA") return !el.readOnly && !el.disabled;
+    if (tag === "INPUT") {
+      const t = (el.type || "text").toLowerCase();
+      return (
+        !["checkbox", "radio", "button", "submit", "reset", "file", "range", "color"].includes(t) &&
+        !el.readOnly &&
+        !el.disabled
+      );
+    }
+    return false;
+  };
+
+  const apply = () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const vvH = window.visualViewport ? window.visualViewport.height : h;
+    const editing = isTextEditable(document.activeElement);
+    if (Math.abs(w - stableW) > 40) {
+      stableW = w;
+      stableH = h;
+      dismissingKbd = false;
+    } else if (h > stableH) {
+      stableH = h;
+    } else if (!editing && !dismissingKbd) {
+      stableH = h;
+    }
+    rootEl.style.setProperty("--stable-vh", Math.round(stableH) + "px");
+    const kbdOpen = editing && (h < stableH - 120 || vvH < stableH - 120);
+    wasKbdOpen = kbdOpen;
+    rootEl.classList.toggle("kbd-open", kbdOpen);
+  };
+
+  apply();
+  window.addEventListener("resize", apply, { passive: true });
+  window.addEventListener("orientationchange", () => setTimeout(apply, 120), { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", apply, { passive: true });
+  }
+  document.addEventListener("focusin", () => {
+    clearTimeout(blurTimer);
+    clearTimeout(dismissTimer);
+    dismissingKbd = false;
+    setTimeout(apply, 60);
+  });
+  document.addEventListener("focusout", () => {
+    clearTimeout(blurTimer);
+    if (wasKbdOpen) {
+      dismissingKbd = true;
+      clearTimeout(dismissTimer);
+      dismissTimer = setTimeout(() => {
+        dismissingKbd = false;
+        apply();
+      }, 320);
+    }
+    blurTimer = setTimeout(apply, 100);
+  });
+}
+
 async function start() {
+  initStableViewportLock();
   applyTheme(getSavedTheme(), { persist: false, notify: false });
   applyMountains(getSavedMountains(), { persist: false, notify: false });
   applyMood(getSavedMood(), { persist: false, notify: false });
+  applyGlass(getSavedGlass(), { persist: false, notify: false });
   applyModePref(getSavedModePref(), { persist: false, notify: false });
-  demo = (await api("config")).demo;
+  if (location.protocol !== "file:" && "serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+  const cfg = await api("config");
+  demo = Boolean(cfg && cfg.demo);
+  if (cfg && cfg.version) appVersion = String(cfg.version);
   try {
     me = await api("me");
   } catch (e) {
@@ -5144,9 +7841,13 @@ async function start() {
       history.replaceState(null, "", "#login");
     }
   }
+  startWeatherAutoRefresh();
   await render();
-  if (me && navigator.onLine !== false) {
-    flushRetryQueue(true).catch(() => {});
+  if (me) {
+    connectLiveSocket();
+    if (navigator.onLine !== false) {
+      flushRetryQueue(true).catch(() => {});
+    }
   }
 }
 

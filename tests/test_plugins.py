@@ -75,6 +75,8 @@ class Integration(unittest.TestCase):
             with self.assertRaises(WebSocketDisconnect) as closed:
                 socket.receive_json()
             self.assertEqual(closed.exception.code, 4401)
+        # Re-establish shared student session after single-device login revoked cls.student.
+        type(self).student = self.login("student")
 
     def test_push_scope_rollback_retry_and_opt_out(self):
         url = "/api/push"

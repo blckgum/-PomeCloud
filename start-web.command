@@ -13,7 +13,7 @@ else
     fi
   done
   if [ -z "$PY" ]; then
-    echo "[红柳云] 未找到 Python 3.12 或更高版本，请先安装 Python 3.12+。" >&2
+    echo "[石榴云] 未找到 Python 3.12 或更高版本，请先安装 Python 3.12+。" >&2
     exit 1
   fi
   rm -rf .venv

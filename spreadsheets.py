@@ -15,7 +15,7 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.utils.exceptions import InvalidFileException
 from starlette.concurrency import run_in_threadpool
 
-from accounts import DB, HEADER, ID, Manager, Staff, scope, serialize_user
+from accounts import DB, HEADER, ID, Manager, User, scope, serialize_user
 from db import check
 from publishing import get_post
 
@@ -193,13 +193,19 @@ def local_time(stamp):
 
 
 @router.get("/posts/{pid}/results.xlsx")
-def export_results(pid: ID, db: DB, me: Staff):
+def export_results(pid: ID, db: DB, me: User):
     check(me["perms"]["view_summary"], "无权查看汇总")
     post = get_post(db, me, pid, allow_mod=True)
+    check(
+        post["author"] == me["id"] or me["perms"].get("moderate"),
+        "无权查看收件明细",
+    )
     rows = db.execute(
         """SELECT u.name,u.username,u.grade,u.room,r.read_at,r.sent_at,r.answers
         FROM recipients r JOIN users u ON r.uid=u.id
-        WHERE r.post=? ORDER BY r.uid LIMIT ?""",
+        WHERE r.post=?
+        ORDER BY (r.sent_at IS NOT NULL) DESC, r.sent_at DESC, (r.read_at IS NOT NULL) DESC, r.read_at DESC, r.uid ASC
+        LIMIT ?""",
         (pid, MAX_EXPORT_ROWS + 1),
     ).fetchall()
     check(len(rows) <= MAX_EXPORT_ROWS, "人数超过导出上限（5000 人）", 413)

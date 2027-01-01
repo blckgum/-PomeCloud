@@ -131,20 +131,33 @@ class Api(unittest.TestCase):
             )
 
         self.assertEqual(upload(b"not an image").status_code, 422)
-        self.assertEqual(upload(b"not a movie", "video/mp4").status_code, 422)
+        self.assertEqual(upload(b"not a movie", "video/mp4").status_code, 415)
+        self.assertEqual(upload(b"hello", "text/plain").status_code, 415)
+        self.assertEqual(upload(b"a,b", "text/csv").status_code, 415)
         file = io.BytesIO()
         Image.new("RGB", (12, 20)).save(file, "PNG")
         ident = upload(file.getvalue()).json()["id"]
         url = "/api/media/" + ident
         self.assertEqual(self.s.get(url).status_code, 404)
         self.publish({"mode": "students", "ids": [4]}, media=[ident])
-        self.assertEqual(self.s.get(url).headers["content-type"], "image/jpeg")
+        self.assertEqual(self.s.get(url).headers["content-type"], "image/webp")
         self.assertEqual(
             self.s.get(url, headers={"Range": "bytes=0-10"}).status_code, 206
         )
         self.assertEqual(self.other.get(url).status_code, 404)
         self.assertEqual(self.t.delete(url).status_code, 404)
         self.assertEqual(upload(b"<svg/>", "image/svg+xml").status_code, 415)
+
+        big = io.BytesIO()
+        Image.new("RGB", (2400, 1800), (120, 80, 200)).save(big, "PNG")
+        big_id = upload(big.getvalue()).json()["id"]
+        big_url = "/api/media/" + big_id
+        self.publish({"mode": "students", "ids": [4]}, media=[big_id])
+        big_res = self.s.get(big_url)
+        self.assertEqual(big_res.headers["content-type"], "image/webp")
+        self.assertTrue(big_res.content.startswith(b"RIFF"))
+        with Image.open(io.BytesIO(big_res.content)) as decoded:
+            self.assertEqual(decoded.size, (1600, 1200))
 
     def test_forms(self):
         questions = [
@@ -212,7 +225,10 @@ class Api(unittest.TestCase):
         )
         self.assertEqual(c.get("/api/me").status_code, 401)
         c = self.login("user01", "different-pwd")
-        self.assertEqual(c.get("/api/posts").json(), [])
+        posts = c.get("/api/posts").json()
+        self.assertTrue(len(posts) >= 1)
+        self.assertTrue(all(p["kind"] == "notice" for p in posts))
+        self.assertEqual(c.get("/api/posts?kind=survey").json(), [])
         account = f"/api/accounts/{uid}"
         self.assertEqual(self.t.post(account + "/reset").status_code, 200)
         self.assertEqual(c.get("/api/me").status_code, 401)

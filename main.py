@@ -1,17 +1,24 @@
 import argparse
 import asyncio
+import hashlib
+import mimetypes
 import socket
 import admin_store
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+mimetypes.add_type("image/webp", ".webp")
+
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import accounts
+import admin_chat
+import anti_addiction
+import calendar_api
 import live
 import media
 import publishing
@@ -24,6 +31,17 @@ from storage import Storage
 
 BASE = Path(__file__).resolve().parent
 WEB = BASE / "web"
+APP_VERSION = "1.7.13"
+
+
+def _is_etag_api(path: str) -> bool:
+    return (
+        path == "/api/home"
+        or path.startswith("/api/posts")
+        or path.startswith("/api/messages")
+        or path.startswith("/api/calendar")
+        or path in ("/api/teachers", "/api/groups")
+    )
 
 
 def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
@@ -56,8 +74,8 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
 
     app = FastAPI(
         lifespan=lifespan,
-        title="红柳云",
-        version="1.4",
+        title="石榴云",
+        version=APP_VERSION,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -91,7 +109,7 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
             if (
                 not size.isdecimal()
                 or len(size) > 9
-                or int(size) > (media.MAX_VIDEO if upload else 1024 * 1024)
+                or int(size) > (media.MAX_IMAGE if upload else 1024 * 1024)
             ):
                 return JSONResponse({"detail": "请求过大"}, 413)
             if request.method in ("POST", "PATCH", "PUT") and (
@@ -100,19 +118,84 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
             ):
                 return JSONResponse({"detail": "缺少文件长度"}, 411)
         res = await call_next(request)
+        p = request.url.path
+        etag_applied = False
+        if (
+            request.method == "GET"
+            and res.status_code == 200
+            and _is_etag_api(p)
+            and "application/json" in (res.headers.get("content-type") or "").lower()
+        ):
+            raw_body = getattr(res, "body", None)
+            if raw_body is not None:
+                body = bytes(raw_body)
+            else:
+                chunks = []
+                async for chunk in res.body_iterator:
+                    chunks.append(chunk if isinstance(chunk, bytes) else chunk.encode("utf-8"))
+                body = b"".join(chunks)
+            etag = f'W/"{hashlib.blake2b(body, digest_size=12).hexdigest()}"'
+            kept = [
+                (k, v)
+                for k, v in res.headers.raw
+                if k.lower() not in (b"content-length", b"etag", b"cache-control", b"vary")
+            ]
+            if request.headers.get("if-none-match") == etag:
+                res = Response(status_code=304)
+            else:
+                res = Response(content=body, status_code=200, media_type="application/json")
+            res.raw_headers = kept + [
+                (b"etag", etag.encode("ascii")),
+                (b"cache-control", b"private, no-cache"),
+                (b"vary", b"Cookie"),
+            ]
+            if res.status_code == 200:
+                res.raw_headers.append((b"content-length", str(len(body)).encode("ascii")))
+            etag_applied = True
         res.headers["X-Content-Type-Options"] = "nosniff"
         res.headers["Referrer-Policy"] = "no-referrer"
+        oss_origin = getattr(storage, "public_origin", "")
+        oss_src = f" {oss_origin}" if oss_origin else ""
         res.headers["Content-Security-Policy"] = (
-            "default-src 'self'; connect-src 'self' https://api.open-meteo.com; "
-            "object-src 'none'; base-uri 'none'; "
-            "form-action 'self'; frame-ancestors 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+            f"default-src 'self'; connect-src 'self' https://api.open-meteo.com{oss_src} wss: ws:; "
+            f"worker-src 'self'; object-src 'none'; base-uri 'none'; "
+            f"form-action 'self'; frame-ancestors 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:{oss_src}"
         )
-        res.headers["Cache-Control"] = (
-            "private, no-store" if request.url.path.startswith("/api/") else "no-cache"
-        )
+        static_ext = (".webp", ".png", ".jpg", ".jpeg", ".svg", ".ico", ".woff2", ".mjs")
+        if p.startswith("/api/"):
+            if not etag_applied:
+                res.headers["Cache-Control"] = "private, no-store"
+        elif p == "/sw.js":
+            res.headers["Cache-Control"] = "no-cache"
+        elif (p.startswith("/static/") or p.startswith("/plugins/")) and (
+            "v" in request.query_params or p.endswith(static_ext)
+        ):
+            res.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            res.headers["Cache-Control"] = "no-cache"
+        renew_tok = getattr(request.state, "_renew_session_token", None)
+        if (
+            renew_tok
+            and res.status_code < 400
+            and not any(
+                k.lower() == b"set-cookie" and v.startswith(b"hly=")
+                for k, v in res.headers.raw
+            )
+        ):
+            res.set_cookie(
+                "hly",
+                renew_tok,
+                max_age=accounts.SESSION_TTL,
+                httponly=True,
+                samesite="strict",
+                secure=request.app.state.secure,
+            )
         return res
 
     app.include_router(accounts.router)
+    app.include_router(admin_chat.router)
+    app.include_router(anti_addiction.router)
+    app.include_router(calendar_api.router)
     app.include_router(publishing.router)
     app.include_router(scheduled.router)
     app.include_router(spreadsheets.router)
@@ -123,7 +206,11 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
 
     @app.get("/api/config")
     def config():
-        return {"demo": demo}
+        return {"demo": demo, "version": APP_VERSION}
+
+    @app.get("/sw.js")
+    def service_worker():
+        return FileResponse(WEB / "sw.js", media_type="application/javascript")
 
     @app.get("/")
     def index():
@@ -184,7 +271,7 @@ if __name__ == "__main__":
                 listener.bind((args.host, 0))
             args.port = listener.getsockname()[1]
             url = f"http://127.0.0.1:{args.port}/"
-            print("红柳云本机服务", url, "请勿录入真实学生资料。按 Ctrl+C 停止。")
+            print("石榴云本机服务", url, "请勿录入真实学生资料。按 Ctrl+C 停止。")
 
             class LocalServer(uvicorn.Server):
                 async def startup(self, sockets=None):
