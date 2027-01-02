@@ -25,6 +25,8 @@
     if (savedMode === "dark") mode = "dark";
     var savedTheme = localStorage.getItem(themeKey);
     if (savedTheme && validThemes[savedTheme]) theme = savedTheme;
+    if (localStorage.getItem("hly_backdrop") === "etles")
+      document.documentElement.dataset.backdrop = "etles";
     var savedBg = localStorage.getItem(bgKey);
     if (savedBg === "off") mountains = "off";
     var savedMood = localStorage.getItem(moodKey);

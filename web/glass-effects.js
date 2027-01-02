@@ -4,18 +4,25 @@
   const id = "pome-lens";
   function map() {
     const canvas = document.createElement("canvas");
-    canvas.width = 128;
-    canvas.height = 64;
+    // A wide pill keeps the end caps of a phone toolbar round.
+    const width = 256;
+    const height = 64;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext("2d");
-    const pixels = ctx.createImageData(128, 64);
-    for (let y = 0; y < 64; y++) {
-      for (let x = 0; x < 128; x++) {
-        const dx = x - Math.max(28, Math.min(99, x));
-        const dy = y - Math.max(28, Math.min(35, y));
+    if (!ctx) return null;
+    const pixels = ctx.createImageData(width, height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const dx = x - Math.max(28, Math.min(width - 29, x));
+        const dy = y - Math.max(28, Math.min(height - 29, y));
         const radius = Math.hypot(dx, dy);
-        // Sample inward at the rim. Neutral interior preserves detail.
-        const weight = -114 * Math.max(0, Math.min(1, (radius - 16) / 12)) ** 2;
-        const i = (y * 128 + x) * 4;
+        // The surface is flat inside; its normal turns rapidly at the lip.
+        // Bring the outermost samples back to neutral to avoid a clipped fringe.
+        const t = Math.max(0, Math.min(1, (radius - 17) / 11));
+        const slope = t * t * (3 - 2 * t);
+        const weight = -118 * slope * Math.min(1, Math.max(0, 29 - radius));
+        const i = (y * width + x) * 4;
         pixels.data[i] = 128 + weight * dx / (radius || 1);
         pixels.data[i + 1] = 128 + weight * dy / (radius || 1);
         pixels.data[i + 3] = 255;
@@ -32,6 +39,8 @@
         !window.SVGFEDisplacementMapElement || document.getElementById(id)) return;
     const scale = Number(getComputedStyle(root).getPropertyValue("--glass-refraction"));
     if (!scale) return;
+    const normal = map();
+    if (!normal) return;
     const defs = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     defs.setAttribute("width", "0");
     defs.setAttribute("height", "0");
@@ -39,7 +48,7 @@
     defs.style.position = "absolute";
     // Separate red from cyan by less than half a pixel, only along the rim.
     defs.innerHTML = `<filter id="${id}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-      <feImage href="${map()}" width="100%" height="100%" preserveAspectRatio="none" result="normal"/>
+      <feImage href="${normal}" width="100%" height="100%" preserveAspectRatio="none" result="normal"/>
       <feDisplacementMap in="SourceGraphic" in2="normal" scale="${scale}" xChannelSelector="R" yChannelSelector="G" result="base"/>
       <feDisplacementMap in="SourceGraphic" in2="normal" scale="${scale + .9}" xChannelSelector="R" yChannelSelector="G"/>
       <feColorMatrix values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red"/>
@@ -49,6 +58,20 @@
     document.body.append(defs);
     root.classList.add("has-lens");
   }
+  // A narrow, static highlight at rest. No per-frame filter updates.
+  const prefersStill = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function reflect(event) {
+    const lens = event.target.closest(".glass-sample > div, .daily-seg button.active, .timer-modes");
+    if (!lens || root.dataset.glassLevel !== "3" || root.dataset.glass !== "on" ||
+        root.dataset.motion === "reduce" || root.dataset.transparency === "reduce" ||
+        prefersStill.matches) return;
+    const rect = lens.getBoundingClientRect();
+    if (!rect.width) return;
+    const fraction = (event.clientX - rect.left) / rect.width;
+    lens.style.setProperty("--gloss-x", Math.round(100 * fraction) + "%");
+  }
+  document.addEventListener("pointermove", reflect, { passive: true });
+  document.addEventListener("pointerdown", reflect, { passive: true });
   new MutationObserver(install).observe(root, {attributeFilter: ["data-glass", "data-glass-level", "data-transparency"]});
   install();
 })();

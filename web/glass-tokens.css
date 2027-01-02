@@ -43,13 +43,13 @@
   --glass-shadow: inset 0 1px var(--glass-highlight), 0 2px 7px rgba(var(--shade),.055);
 }
 :root[data-glass-level="3"] {
-  --density: .58;
-  --bar-density: .8;
-  --tile-density: .76;
-  --glass-blur: 10px;
-  --glass-refraction: 10;
-  --glass-saturation: 130%;
-  --sheen: .49;
+  --density: .13;
+  --bar-density: .055;
+  --tile-density: .24;
+  --glass-blur: 0px;
+  --glass-refraction: 14;
+  --glass-saturation: 112%;
+  --sheen: .09;
 }
 :root[data-mode="dark"] {
   --glass-tint: var(--night);

@@ -155,10 +155,29 @@ function applyMood(enabled, opts = {}) {
   }
 }
 
+const BACKDROP_KEY = "hly_backdrop";
+function setBackdrop(value, save = true) {
+  const silk = value === "etles";
+  document.documentElement.dataset.backdrop = silk ? "etles" : "theme";
+  if (save) {
+    try {
+      if (silk) localStorage.setItem(BACKDROP_KEY, value);
+      else localStorage.removeItem(BACKDROP_KEY);
+    } catch { toast("背景仅在本次使用时生效"); }
+  }
+  syncBackdropButtons();
+}
+
+function syncBackdropButtons() {
+  document.querySelectorAll("[data-backdrop-choice]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.backdropChoice === document.documentElement.dataset.backdrop));
+  });
+}
+
 const glassLevels = {
   1: ["轻透", "静态透色和边缘高光，适合低内存平板。"],
   2: ["柔光", "导航与弹窗使用小范围柔化，保留清晰的阅读底色。"],
-  3: ["折射", "选中胶囊和天气控件增加边缘折射，支持时生效。"],
+  3: ["清透折射", "中央清晰透光，边缘保留高光。支持折射的设备会在边缘弯折背景。"],
 };
 
 function syncGlassSlider() {
@@ -175,7 +194,7 @@ function syncGlassSlider() {
   panel.dataset.level = String(level);
   panel.classList.toggle("inactive", control.disabled);
   panel.style.setProperty("--level-fill", (level - 1) * 50 + "%");
-  $("#glass-level-value").textContent = level + " / 3  ·  " + title;
+  $("#glass-level-value").textContent = title;
   $("#glass-level-hint").textContent = !glassEnabled
     ? "开启液态玻璃后可调节，已保留上次的档位。"
     : reduced ? "减少透明度已开启，当前使用实色表面。关闭该选项后恢复所选档位。"
@@ -194,16 +213,20 @@ function setGlassLevel(level, persist = true) {
 
 function glassSliderHtml() {
   return `<section class="glass-level-panel" aria-label="液态玻璃档位">
-    <div class="glass-level-head">
-      <label for="glass-level">玻璃强度</label>
-      <output id="glass-level-value" for="glass-level"></output>
+    <div class="glass-level-controls">
+      <div class="glass-level-head">
+        <label for="glass-level">玻璃强度</label>
+        <output id="glass-level-value" for="glass-level"></output>
+      </div>
+      <div class="glass-track">
+        <input type="range" min="1" max="3" step="1" id="glass-level" aria-describedby="glass-level-hint">
+      </div>
+      <div class="glass-ticks" aria-hidden="true">
+        ${Object.values(glassLevels).map((item) => `<span>${item[0]}</span>`).join("")}
+      </div>
     </div>
     <div class="glass-sample" aria-hidden="true">
       <div><b>石榴云</b><span>今天</span></div>
-    </div>
-    <input type="range" min="1" max="3" step="1" id="glass-level" aria-describedby="glass-level-hint">
-    <div class="glass-ticks" aria-hidden="true">
-      ${Object.values(glassLevels).map((item) => `<span>${item[0]}</span>`).join("")}
     </div>
     <small class="muted" id="glass-level-hint"></small>
   </section>`;
@@ -251,7 +274,7 @@ const FEATURE_SWITCHES = [
     id: "mountains",
     action: "toggle-mountains",
     title: "主题风景",
-    desc: "随主题显示山川、湖泊或城市风景",
+    desc: "显示主题风景或所选的丝绸背景",
     get: () => mountainsEnabled,
     set: (v, o) => applyMountains(v, o),
     def: true,
@@ -542,6 +565,7 @@ function updateThemeButtons() {
     });
   });
   syncGlassSlider();
+  if ($(".silk-choices")) syncBackdropButtons();
   const fsSummary = $("#feature-switches-summary");
   if (fsSummary) fsSummary.textContent = featureSwitchesSummaryText();
   const descBox = $("#theme-desc-box");
@@ -1103,6 +1127,7 @@ function clearApiCache() {
 }
 
 function clearUserSessionData() {
+  PomeTimer.route("", toast);
   clearApiCache();
   try {
     const uid = me ? me.id : null;
@@ -1581,8 +1606,8 @@ function shell(tab, body, opts = {}) {
     btn(
       "go:weather",
       `${icon("weather")}<span class="nav-label-full">日常</span><span class="nav-label-short">日常</span>`,
-      "nav-btn" + (["weather", "daily", "calendar"].includes(tab) ? " active" : ""),
-      `data-nav-key="weather"${["weather", "daily", "calendar"].includes(tab) ? ' aria-current="page"' : ""}`,
+      "nav-btn" + (["weather", "daily", "calendar", "countdown"].includes(tab) ? " active" : ""),
+      `data-nav-key="weather"${["weather", "daily", "calendar", "countdown"].includes(tab) ? ' aria-current="page"' : ""}`,
     ) +
     (canModerate()
       ? btn(
@@ -2555,8 +2580,15 @@ function dailySegHtml(active) {
   return `<div class="daily-seg" role="tablist" aria-label="日常">
     <button type="button" role="tab" aria-selected="${active === "weather"}" class="${active === "weather" ? "active" : ""}" data-action="go:weather">天气</button>
     <button type="button" role="tab" aria-selected="${active === "calendar"}" class="${active === "calendar" ? "active" : ""}" data-action="go:calendar">日历</button>
+    <button type="button" role="tab" aria-selected="${active === "countdown"}" class="${active === "countdown" ? "active" : ""}" data-action="go:countdown">倒计时</button>
   </div>`;
 }
+function countdownView() {
+  const body = `<div class="stack">${dailySegHtml("countdown")}${PomeTimer.markup()}</div>`;
+  shell("weather", body, { title: "日常", back: "home" });
+  PomeTimer.mount($(".timer-panel"));
+}
+
 function renderCalendarPageInner() {
   if (!calSelectedDate) calSelectedDate = todayYmd();
   const [sy, sm, sd] = calSelectedDate.split("-").map(Number);
@@ -3290,6 +3322,16 @@ function settingsView() {
         ${themeSwatches()}
         <div id="theme-desc-box" class="theme-desc-box" aria-live="polite">${themeIntroHtml(currentTheme)}</div>
       </div>
+
+      <div class="setting-block">
+        <div class="setting-label">背景图案</div>
+        <div class="silk-choices" role="group" aria-label="背景图案">
+          <button type="button" data-backdrop-choice="theme">跟随主题</button>
+          <button type="button" data-backdrop-choice="etles">艾德莱斯 · 米白丝绸</button>
+        </div>
+        <small class="muted">独立于主题颜色，随深浅模式切换。可在功能开关中隐藏背景。</small>
+      </div>
+      ${PomeTimer.fontSettings()}
 
       <button type="button" class="setting-row" data-action="go:settings/features">
         <div>
@@ -6492,6 +6534,7 @@ async function render() {
     isGoingBack = false;
   }
   currentRoute = rawRoute;
+  PomeTimer.route(me && !me.must_change ? userStoragePrefix("timer") : "", toast);
   const [page, k, ...rest] = rawRoute.split("/");
   const back = rest.join("/") || "home";
   if (parent !== window) {
@@ -6509,6 +6552,7 @@ async function render() {
   if (me.must_change || page === "password") return passwordView();
   if (page === "profile") return profile();
   if (page === "weather" || page === "daily") return weatherView(rev);
+  if (page === "countdown") return countdownView();
   if (page === "calendar") return calendarView(rev);
   if (page === "scheduled" && (!student() || canPublish() || canNotifyIndividual())) return scheduledView(rev, k || "");
   if (page === "edit-schedule" && (!student() || canPublish() || canNotifyIndividual()) && /^\d+$/.test(k)) {
@@ -6647,6 +6691,7 @@ async function action(el) {
   }
   if (key === "reset-feature-switches") {
     FEATURE_SWITCHES.forEach((s) => s.set(s.def, { notify: false, persist: true }));
+    setBackdrop("theme");
     setGlassLevel(window.pomeGlass.defaultLevel);
     toast("已恢复全部功能开关默认设置");
     return;
@@ -7447,6 +7492,11 @@ async function busy(button, fn) {
 }
 
 root.addEventListener("click", (e) => {
+  const scene = e.target.closest("[data-backdrop-choice]");
+  if (scene) {
+    if (!mountainsEnabled) applyMountains(true);
+    return setBackdrop(scene.dataset.backdropChoice);
+  }
   const el = e.target.closest("[data-action]");
   if (el) {
     if (el.matches("a[data-action]")) e.preventDefault();
@@ -7471,6 +7521,7 @@ root.addEventListener("submit", (e) => {
 });
 
 root.addEventListener("change", async (e) => {
+  if (e.target.id === "timer-font") return PomeTimer.setFont(e.target.value);
   if (e.target.id === "glass-level") return setGlassLevel(e.target.value);
   const el = e.target;
   try {
@@ -7725,6 +7776,7 @@ window.addEventListener("storage", (e) => {
   if (e.key === THEME_KEY || e.key === null) {
     applyTheme(getSavedTheme(), { persist: false, notify: false });
   }
+  if (e.key === BACKDROP_KEY || e.key === null) setBackdrop(e.newValue, false);
   if (e.key === MOUNTAINS_KEY || e.key === null) {
     applyMountains(getSavedMountains(), { persist: false, notify: false });
   }

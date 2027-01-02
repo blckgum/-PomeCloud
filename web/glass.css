@@ -108,7 +108,7 @@
   /* No nested backdrop reads inside the dock, toolbar or modal. */
   .has-lens[data-glass="on"][data-glass-level="3"]:not([data-transparency="reduce"]) .sidebar .nav-btn.active::before,
   .has-lens[data-glass="on"][data-glass-level="3"]:not([data-transparency="reduce"]) :is(.hero-weather-rail,.login-weather-strip) {
-    backdrop-filter: url("#pome-lens") blur(2px) saturate(var(--glass-saturation));
+    backdrop-filter: url("#pome-lens") saturate(var(--glass-saturation));
   }
   [data-glass="on"] .login-card { border-radius: 32px }
   [data-glass="on"] .login-form-side { background: var(--paper) }
@@ -168,57 +168,71 @@
   .glass-level-panel {
     --level-fill:50%;
     display:grid;
-    grid-template-columns:minmax(0,1fr);
-    padding:16px 18px;
-    border-radius:18px;
+    grid-template-columns:minmax(0,240px) minmax(0,1fr);
+    gap:8px 22px;
+    align-items:center;
+    padding:14px;
+    border-radius:20px;
     background:var(--bg-surface-subtle,var(--bg-surface));
     border:1px solid var(--border-color);
   }
-  .glass-level-head,.glass-ticks { display:flex; justify-content:space-between; align-items:center; gap:8px }
-  .glass-level-head label { font-weight:650; font-size:15px; margin:0 }
-  .glass-level-head output {
-    color:var(--primary-on-container);
-    background:var(--primary-container);
-    font-size:13px; font-weight:650; border-radius:20px;
-    padding:6px 12px; font-variant-numeric:tabular-nums
-  }
-  .glass-ticks { color:var(--text-secondary); font-size:13px }
-  .glass-ticks span { flex:1 }
-  .glass-ticks span:nth-child(2) { text-align:center }
-  .glass-ticks span:last-child { text-align:right }
+  .glass-level-controls { width:100%; max-width:240px; justify-self:center }
+  .glass-level-head,.glass-ticks { display:flex; justify-content:space-between; align-items:center }
+  .glass-level-head label { font-weight:650; font-size:14px; margin:0 }
+  .glass-level-head output { color:var(--primary); font-weight:700; font-size:14px }
+  .glass-ticks { color:var(--text-secondary); font-size:12px; padding:0 1px }
   .glass-level-panel[data-level="1"] .glass-ticks span:first-child,
   .glass-level-panel[data-level="2"] .glass-ticks span:nth-child(2),
   .glass-level-panel[data-level="3"] .glass-ticks span:last-child { color:var(--primary); font-weight:700 }
-  #glass-level {
-    -webkit-appearance:none; appearance:none;
-    width:100%; min-width:0; height:52px; margin:3px 0; padding:0;
-    background:transparent; box-shadow:none; border:none;
-    accent-color:var(--primary); cursor:pointer; touch-action:pan-y;
+  .glass-track {
+    position:relative;
+    height:46px;
+    display:flex;
+    align-items:center;
   }
-  #glass-level:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
-  #glass-level::-webkit-slider-runnable-track {
-    height:8px; border-radius:20px;
+  .glass-track::before,.glass-track::after {
+    content:"";
+    position:absolute;
+    pointer-events:none;
+    border-radius:16px;
+  }
+  .glass-track::before {
+    top:11px; bottom:11px; left:1px; right:1px;
     background:linear-gradient(to right,var(--primary) var(--level-fill),var(--border-color) var(--level-fill));
-    box-shadow:inset 0 1px 2px rgba(var(--shade),.11)
+    box-shadow:inset 0 1px 3px rgba(var(--shade),.12);
   }
+  .glass-track::after {
+    top:0; bottom:0; left:13px; right:13px;
+    background:radial-gradient(circle at 2px 50%,#fff9 1.7px,transparent 2px) left center / 5px 100% no-repeat,
+      radial-gradient(circle,var(--text-secondary) 1.7px,transparent 2px) center / 5px 100% no-repeat,
+      radial-gradient(circle,var(--text-secondary) 1.7px,transparent 2px) right center / 5px 100% no-repeat;
+  }
+  #glass-level {
+    position:relative; z-index:1;
+    -webkit-appearance:none; appearance:none;
+    width:100%; min-width:0; height:44px; margin:0; padding:0;
+    background:transparent; border:none; box-shadow:none; border-radius:24px;
+    cursor:pointer; touch-action:pan-y;
+  }
+  #glass-level:focus-visible { outline:2px solid var(--primary); outline-offset:1px }
+  #glass-level::-webkit-slider-runnable-track { background:transparent; height:28px }
   #glass-level::-webkit-slider-thumb {
     -webkit-appearance:none;
-    width:34px; height:28px; margin-top:-10px; border-radius:18px;
-    background:var(--bg-surface); border:1px solid var(--border-color);
-    box-shadow:0 1px 5px rgba(var(--shade),.21);
-    transition:transform 135ms ease-out;
+    width:28px; height:28px; border-radius:50%;
+    background:#fff; border:1px solid #0001;
+    box-shadow:0 1px 4px #0003,0 2px 9px #0001;
+    transition:transform 150ms ease-out;
   }
-  html[data-glass=on]:not([data-transparency=reduce]) #glass-level::-webkit-slider-thumb {
-    background:var(--reflection),rgba(var(--surface),.92);
-    box-shadow:var(--lens); border-color:var(--glass-border)
+  html:not([data-motion=reduce]) #glass-level:enabled:active::-webkit-slider-thumb { transform:scale(1.12) }
+  #glass-level::-moz-range-thumb { width:28px; height:28px; border-radius:50%; background:#fff; border:1px solid #0001 }
+  #glass-level::-moz-range-track { background:transparent }
+  .glass-level-panel.inactive :is(.glass-track,output) { opacity:.54; cursor:default }
+  #glass-level:disabled { cursor:default }
+  #glass-level-hint { grid-column:1/-1; display:block; line-height:1.55; text-align:center }
+  @media (max-width:780px) {
+    .glass-level-panel { grid-template-columns:minmax(0,1fr) }
+    .glass-sample { grid-row:1 }
   }
-  html:not([data-motion=reduce]) #glass-level:enabled:active::-webkit-slider-thumb { transform:scale(1.1,1.05) }
-  #glass-level::-moz-range-thumb { width:34px; height:28px; border-radius:16px; background:var(--bg-surface); border:1px solid var(--primary-border) }
-  #glass-level::-moz-range-track { height:8px; border-radius:12px; background:var(--border-color) }
-  #glass-level::-moz-range-progress { background:var(--primary); height:8px; border-radius:12px }
-  #glass-level:disabled { opacity:.54; cursor:default }
-  .glass-level-panel.inactive output { color:var(--text-secondary); background:var(--bg-surface) }
-  #glass-level-hint { display:block; margin-top:10px; line-height:1.6 }
 }
 @media (prefers-reduced-motion:reduce) {
   html #glass-level:enabled:active::-webkit-slider-thumb { transform:none!important; transition:none }
@@ -230,7 +244,7 @@
   display:flex;
   min-height:92px;
   padding:20px 12%;
-  margin-top:14px;
+  margin:0;
   align-items:center;
   justify-content:center;
   background:var(--mountain-img) center 67% / cover no-repeat,var(--bg-canvas);
@@ -242,7 +256,7 @@
 }
 .glass-sample > div {
   display:flex; flex:1; align-items:center; justify-content:space-between;
-  gap:10px; max-width:320px; min-height:52px; padding-inline:20px;
+  gap:10px; max-width:238px; min-height:52px; padding-inline:20px;
   color:var(--text-primary); font-size:14px;
   background:var(--bg-surface); border-radius:28px;
 }
@@ -256,6 +270,386 @@ html[data-glass=on][data-glass-level="2"]:not([data-transparency=reduce]) .glass
   -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
   backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
-html.has-lens[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) .glass-sample > div {
-  backdrop-filter:url("#pome-lens") blur(2px) saturate(var(--glass-saturation));
+
+
+/* The same silk asset works with all six palettes. The dye deepens at night. */
+html[data-backdrop=etles] {
+  --mountain-img:url("/static/etles-silk.webp");
+  --silk-light:rgba(255,252,247,.06);
+}
+html[data-backdrop=etles][data-mode=dark] {
+  --silk-light:rgba(17,13,23,.72);
+}
+html[data-backdrop=etles][data-mountains=on] :is(.login-shell,.sheet,.shell)::before {
+  height:100vh;
+  height:var(--stable-vh,100vh);
+  background:linear-gradient(var(--silk-light),var(--silk-light)),var(--mountain-img) 82% center / cover no-repeat;
+  -webkit-mask-image:none;
+  mask-image:none;
+  opacity:1;
+}
+html[data-backdrop=etles][data-glass=on][data-mountains=on] :is(.shell,.login-shell)::before {
+  height:100%;
+  opacity:1;
+}
+html[data-backdrop=etles][data-mountains=on][data-transparency=reduce] :is(.shell,.sheet,.login-shell)::before {
+  opacity:.32;
+}
+html[data-backdrop=etles][data-mountains=on] .glass-sample {
+  background:linear-gradient(var(--silk-light),var(--silk-light)),var(--mountain-img) right 51% / cover no-repeat;
+}
+.silk-choices {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.silk-choices button {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  border-radius:15px;
+  min-height:46px;
+  padding:6px 12px;
+  font-size:14px;
+  background:var(--bg-surface);
+  border:1px solid var(--border-color);
+  color:var(--text-primary);
+}
+.silk-choices button::before {
+  content:"";
+  width:32px;
+  height:26px;
+  border-radius:8px;
+  background:var(--primary-container);
+  box-shadow:inset 0 0 0 1px rgba(var(--shade),.09);
+}
+.silk-choices [data-backdrop-choice=theme]::before {
+  background:linear-gradient(145deg,var(--primary-container) 50%,var(--primary) 51%);
+}
+.silk-choices [data-backdrop-choice=etles]::before {
+  background:linear-gradient(120deg,#faf3e8 35%,#a8b1a3 36% 48%,#fff3df 49% 60%,#d9937f 61%);
+}
+.silk-choices button[aria-pressed=true] {
+  color:var(--primary-on-container);
+  background-color:var(--primary-container);
+  border-color:var(--primary);
+  font-weight:650;
+}
+.glass-sample > div,.daily-seg button.active { position:relative; overflow:hidden }
+html[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) .daily-seg button.active {
+  background-image:var(--reflection);
+  box-shadow:var(--lens);
+}
+html[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) .glass-sample > div {
+
+  box-shadow:var(--lens),inset 0 -4px 7px rgba(var(--shade),.11),inset 0 2px 3px var(--glass-highlight);
+}
+html[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) :is(.glass-sample > div,.daily-seg button.active)::after {
+  position:absolute;
+  content:"";
+  inset:0;
+  border-radius:inherit;
+  pointer-events:none;
+  background:radial-gradient(ellipse 46% 4px at var(--gloss-x,25%) 1px,var(--glass-highlight),transparent),
+    radial-gradient(ellipse 35% 3px at calc(100% - var(--gloss-x,25%)) 100%,var(--glass-edge-light),transparent);
+}
+@media (prefers-reduced-motion:reduce) {
+  html #glass-level::-webkit-slider-thumb { transition:none; transform:none!important }
+}
+
+
+.timer-font-picker {
+  display:flex;
+  align-items:center;
+  gap:18px;
+  flex-wrap:wrap;
+}
+.timer-font-picker select { max-width:180px }
+.timer-digits {
+  font-family:Arial,system-ui,sans-serif;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+  font-size:30px;
+  line-height:1.15;
+  letter-spacing:-.035em;
+  color:var(--text-primary);
+}
+.timer-digits[data-face=mono] { font-family:ui-monospace,Consolas,"Courier New",monospace }
+.timer-digits[data-face=serif] { font-family:Georgia,"Times New Roman",serif }
+.timer-panel {
+  width:100%; max-width:760px;
+  margin-inline:auto;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:18px;
+  padding:clamp(19px,3vh,32px) 16px;
+  text-align:center;
+}
+
+.timer-status { color:var(--primary); font-weight:650; font-size:15px }
+.timer-progress {
+  width:min(400px,90%); height:5px; border-radius:5px;
+  background:var(--border-color); overflow:hidden;
+}
+.timer-progress span { display:block; height:100%; background:var(--primary); transform-origin:left }
+.timer-actions,.timer-presets,.timer-fields {
+  display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px;
+}
+.timer-actions button { min-width:86px; padding:0 12px; min-height:46px }
+.timer-actions .primary { min-width:98px }
+.timer-editor { width:100%; max-width:490px; padding-top:18px; border-top:1px solid var(--border-color) }
+.timer-editor[hidden],.timer-editor small[hidden] { display:none }
+.timer-presets button {
+  display:inline-block; min-height:42px; padding:0 15px;
+  color:var(--text-secondary); border-radius:22px;
+  background:var(--bg-surface-subtle); border:1px solid var(--border-color);
+  font-size:14px; font-weight:600;
+}
+.timer-presets [aria-pressed=true] {
+  background:var(--primary-container); color:var(--primary-on-container); border-color:var(--primary-border);
+}
+.timer-fields { margin-top:14px; gap:16px }
+.timer-fields label { display:flex; align-items:center; gap:8px; color:var(--text-secondary); font-size:14px }
+.timer-fields input[type=number] { width:78px; font-size:16px; text-align:center; padding:7px 4px }
+.timer-editor small { display:block; color:var(--danger); margin-top:8px }
+@media (max-width:530px) {
+  .timer-panel { padding:24px 10px; gap:16px }
+
+  .timer-actions button { min-width:0; padding-inline:13px }
+  .timer-presets { gap:4px }
+  .timer-presets button { min-width:44px; padding:0 7px; font-size:13px }
+  .daily-seg button { padding-inline:12px; min-height:38px }
+}
+
+/* The dial is a single translucent layer. The folding leaves never sample the backdrop. */
+.timer-modes,.timer-look,.timer-date-options,.timer-duration {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:12px;
+}
+.timer-panel [hidden] { display:none }
+.timer-modes {
+  gap:3px; padding:4px; border-radius:24px;
+  background:var(--bg-surface-subtle,var(--bg-surface));
+  border:1px solid var(--border-color);
+}
+.timer-modes button {
+  padding:0 22px; min-height:38px; border-radius:21px;
+  font-weight:600; font-size:14px;
+  background:transparent; color:var(--text-secondary);
+}
+.timer-modes button[aria-pressed=true] {
+  background:var(--primary-container);
+  color:var(--primary-on-container);
+}
+.timer-status { overflow-wrap:anywhere; max-width:100% }
+.timer-duration { flex-direction:column; width:100%; gap:17px }
+.timer-duration > small,.timer-date-options small { font-size:13px; line-height:1.5 }
+.timer-look { color:var(--text-secondary); font-size:14px }
+.timer-look select { min-height:40px; width:115px; border-radius:18px; font-weight:550 }
+.timer-date-options {
+  width:100%; flex-wrap:wrap;
+  align-items:flex-end; text-align:left; max-width:540px;
+}
+.timer-date-options label { flex:1 1 155px; min-width:0 }
+.timer-date-options input { min-width:0; min-height:44px; font-size:16px }
+.timer-date-options button { min-height:44px }
+.timer-date-options small { width:100%; text-align:center }
+.timer-date-options [role=alert] { color:var(--danger) }
+.timer-panel .timer-digits {
+  --hinge:#000;
+  --plate:#282828;
+  --figures:#fff;
+  display:flex;
+  align-items:flex-start;
+  justify-content:center;
+  gap:.18em;
+  font-size:clamp(39px,8.4vw,105px);
+  font-weight:600;
+  line-height:1;
+  letter-spacing:-.045em;
+  margin:0;
+}
+.timer-status { max-width:100%; overflow-wrap:anywhere }
+.flip-group { position:relative; display:block }
+.flip-group small { display:none }
+.flip-digit {
+  display:block; position:relative;
+  width:1.27em; height:1.27em; border-radius:.1em;
+  background:var(--plate); color:var(--figures);
+  font-style:normal; perspective:4em;
+}
+.flip-digit > span,.flip-leaf::before,.flip-leaf::after {
+  position:absolute; top:0; bottom:0; left:0; right:0;
+  display:flex; align-items:center; justify-content:center;
+  border-radius:inherit;
+  padding-right:.045em;
+}
+.flip-digit::after {
+  content:""; position:absolute; z-index:2;
+  top:50%; left:0; right:0; height:max(1px,.022em);
+  transform:translateY(-50%);
+  background:var(--hinge);
+}
+.flip-leaf::before,.flip-leaf::after {
+  background:var(--plate);
+  transform-origin:center;
+  backface-visibility:hidden;
+}
+.flip-leaf::before {
+  content:attr(data-before);
+  clip-path:inset(0 0 50% 0);
+  animation:fold-top 340ms ease-in both;
+}
+.flip-leaf::after {
+  content:attr(data-after);
+  clip-path:inset(50% 0 0 0);
+  animation:unfold-bottom 340ms ease-out both;
+}
+@keyframes fold-top {
+  0% { transform:rotateX(0) }
+  50%,100% { transform:rotateX(-90deg) }
+}
+@keyframes unfold-bottom {
+  0%,50% { transform:rotateX(90deg) }
+  100% { transform:rotateX(0) }
+}
+.timer-panel.is-date .timer-digits { font-size:clamp(23px,5.5vw,76px); margin-bottom:26px }
+.timer-panel.is-date .flip-group small {
+  display:block; position:absolute; top:100%; left:0; width:100%; padding-top:7px;
+  color:var(--text-secondary); font:550 13px var(--font); letter-spacing:0;
+}
+
+
+.timer-panel .timer-digits[data-face=mono] { letter-spacing:-.02em }
+.timer-panel .timer-digits[data-face=mono] .flip-digit { width:1.4em }
+
+.timer-panel .timer-digits.long-date .flip-group:first-child .flip-digit { width:2.66em }
+.timer-panel .timer-digits.wide-days .flip-group:first-child .flip-digit { width:1.99em }
+.timer-panel.is-date .timer-digits.long-date { font-size:clamp(20px,4.5vw,63px) }
+.timer-panel.is-clock { gap:clamp(18px,5vh,46px); padding:26px 12px }
+.timer-panel.is-clock .timer-status { font-size:clamp(16px,2vw,24px); font-weight:450; color:#bfbfbf }
+.timer-panel.is-clock .timer-digits { font-size:clamp(40px,10vw,142px) }
+.timer-panel { position:relative }
+.timer-expand,.timer-collapse {
+  position:absolute; top:12px; right:12px;
+  min-width:44px; min-height:44px;
+  background:var(--bg-surface-subtle,var(--bg-surface));
+  color:var(--text-primary); border-radius:24px;
+  display:inline-flex; align-items:center; justify-content:center;
+}
+.timer-collapse { display:none }
+/* Matte flip clock: keep the face independent of all themes and glass levels. */
+html #app .timer-panel.is-clock,html #app .timer-panel.timer-focus {
+  background:#000;
+  color:#fff;
+  box-shadow:none;
+  border:0;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.timer-panel:is(.timer-focus,.is-clock) :is(.timer-modes,.timer-expand,.timer-collapse,.timer-look select) {
+  background:#171717; border:1px solid #353535; color:#e8e8e8;
+}
+.timer-panel:is(.timer-focus,.is-clock) .timer-modes button { color:#bbb }
+.timer-panel:is(.timer-focus,.is-clock) .timer-modes [aria-pressed=true] { background:#363636; color:white }
+.timer-panel.is-clock .timer-look { color:#bbb }
+html #app .timer-panel.timer-focus {
+  position:fixed; z-index:9999;
+  top:0; bottom:0; left:0; right:0;
+  width:100%; height:100%; max-width:none;
+  border-radius:0; margin:0;
+  padding:0;
+  display:flex; flex-direction:column;
+  justify-content:center;
+  gap:0;
+}
+.timer-focus > :not(.timer-status):not(.timer-digits):not(.timer-collapse) { display:none }
+.timer-focus .timer-collapse {
+  display:inline-flex;
+  top:max(14px,env(safe-area-inset-top)); right:max(14px,env(safe-area-inset-right));
+  padding-inline:16px;
+  font-size:14px;
+}
+.timer-panel.timer-focus .timer-status {
+  position:absolute;
+  bottom:calc(50% + min(21vw,31vh));
+  font-size:clamp(15px,2.6vw,36px);
+  font-weight:400; color:#bfbfbf;
+  width:92%;
+}
+.timer-panel.timer-focus .timer-digits { --hinge:#000; font-size:min(29vw,48vh) }
+.timer-panel.timer-focus.is-clock .timer-digits { font-size:min(21vw,40vh) }
+.timer-panel.timer-focus.is-date .timer-digits { font-size:min(14vw,34vh); margin:0 }
+.timer-panel.timer-focus.is-date .timer-digits.wide-days { font-size:min(12.7vw,34vh) }
+.timer-panel.timer-focus.is-date .timer-digits.long-date { font-size:min(11.7vw,34vh) }
+.timer-panel.timer-focus .flip-group small { color:#bbb; font-size:clamp(13px,2vw,22px) }
+html[data-motion=reduce] .flip-leaf { display:none }
+@media (prefers-reduced-motion:reduce) { .flip-leaf { display:none } }
+@media (max-width:600px) {
+  .timer-panel:not(.timer-focus) .timer-digits { font-size:23vw }
+  .timer-panel.is-clock:not(.timer-focus) .timer-digits { font-size:16.5vw }
+  .timer-panel.is-date:not(.timer-focus) .timer-digits { font-size:12vw }
+  .timer-panel.is-date:not(.timer-focus) .timer-digits.wide-days { font-size:10.7vw }
+  .timer-panel.is-date:not(.timer-focus) .timer-digits.long-date { font-size:9.4vw }
+  .timer-modes button { padding-inline:13px }
+  .timer-expand { top:18px; right:7px }
+  .timer-date-options { display:grid; grid-template-columns:minmax(0,1fr) }
+  .timer-date-options input { width:100% }
+}
+@media (max-height:660px) and (min-width:700px) {
+  .timer-panel:not(.timer-focus) { padding-block:14px; gap:12px }
+  .timer-panel:not(.is-date):not(.timer-focus) .timer-digits { font-size:66px }
+}
+
+/* Clear material. Refraction only affects the rim of small, rounded surfaces.
+   The centre and the foreground text stay sharp even without SVG support. */
+html[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) {
+  --clear-rim:inset 0 1px 0 var(--glass-highlight),
+    inset 1px 0 1px var(--glass-edge-light),inset -1px -1px 0 var(--glass-highlight),
+    inset 0 -3px 4px rgba(var(--shade),.09),0 2px 3px rgba(var(--shade),.08),
+    0 6px 20px rgba(var(--shade),.09);
+  --clear-pane:linear-gradient(162deg,rgba(var(--surface),.19),transparent 13%,transparent 91%,rgba(var(--surface),.09));
+  --clear-panel:rgba(var(--surface),.055);
+}
+html[data-mode=dark][data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) {
+  --clear-panel:rgba(var(--surface),.17);
+  --clear-pane:linear-gradient(162deg,rgba(var(--glint),.07),transparent 13%,transparent 91%,rgba(var(--glint),.035));
+}
+html[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) #app
+  :is(.topbar,.bottom-nav,.sidebar,.daily-seg,.glass-sample > div,.profile-pill,.mode-btn,.sidebar-profile) {
+  background:var(--clear-pane),rgba(var(--glass-tint),.055);
+  box-shadow:var(--clear-rim);
+  border-color:var(--glass-edge-light);
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+html[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) #app
+  :is(.timer-panel:not(.is-clock):not(.timer-focus),.metric-card,.quick-tile,.hero-banner,.weather-card,.wp-hero,.timer-panel:not(.is-clock):not(.timer-focus) .timer-modes) {
+  background:var(--clear-pane),var(--clear-panel);
+  border-color:var(--glass-edge-light);
+  box-shadow:var(--clear-rim);
+}
+html[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) #app
+  :is(.timer-panel:not(.is-clock):not(.timer-focus),.bottom-nav,.topbar,.daily-seg,.sidebar) {
+  text-shadow:0 1px 3px rgba(var(--glass-tint),.78),0 0 7px rgba(var(--glass-tint),.9);
+}
+html[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) #app
+  :is(.primary,.daily-seg button.active,.badge,.flip-digit,.timer-modes button[aria-pressed=true]) { text-shadow:none }
+html.has-lens[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) #app
+  :is(.topbar,.bottom-nav,.daily-seg,.glass-sample > div) {
+  backdrop-filter:url("#pome-lens");
+}
+html[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) #app
+  :is(.timer-panel:not(.is-clock):not(.timer-focus) .timer-presets button[aria-pressed=false],.timer-panel:not(.is-clock):not(.timer-focus) .timer-look select) {
+  background-color:rgba(var(--surface),.23);
+  color:var(--text-primary);
+  border-color:rgba(var(--shade),.14);
+  box-shadow:inset 0 1px var(--glass-highlight);
+}
+html[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) #app
+  .timer-panel:not(.timer-focus):not(.is-clock) :is(small.muted,.timer-fields label,.timer-look) {
+  color:var(--text-primary);
 }
