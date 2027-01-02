@@ -182,6 +182,7 @@ def list_events(
     db: DB,
     me: User,
     month: str | None = Query(default=None),
+    ids: str | None = Query(default=None, max_length=1050),
 ):
     base_sql = """SELECT e.id,e.title,e.event_date,e.end_date,e.event_time,e.kind,e.location,
         e.note,e.scope_mode,e.scope_grade,e.scope_room,e.scope_label,
@@ -190,7 +191,14 @@ def list_events(
     order_sql = """ ORDER BY e.event_date ASC,
         CASE WHEN e.event_time='' THEN '99:99' ELSE e.event_time END ASC,
         e.id ASC"""
-    if month and MONTH_RE.match(month):
+    if ids is not None:
+        # IDs are a filter only. Apply the normal visibility predicate below.
+        parts = ids.split(",")
+        if len(parts) > 50 or any(not re.fullmatch(r"[1-9][0-9]{0,15}", i) for i in parts):
+            return []
+        marks = ",".join("?" for _ in parts)
+        rows = db.execute(base_sql + f" WHERE e.id IN ({marks})" + order_sql, parts).fetchall()
+    elif month and MONTH_RE.match(month):
         try:
             y, m = int(month[:4]), int(month[5:7])
             last_day = calendar.monthrange(y, m)[1]

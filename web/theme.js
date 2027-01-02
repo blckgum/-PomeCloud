@@ -20,19 +20,28 @@
   var mountains = "on";
   var mood = "on";
   var glass = "on";
+  // Keep the six system palettes intact when a textile is selected.
+  var textiles = {
+    "etles": { title:"米白丝绸", theme:"amber" },
+    "etles-garnet": { title:"石榴红", theme:"burgundy" },
+    "etles-lapis": { title:"靛青蓝", theme:"tianshan" },
+    "etles-jade": { title:"孔雀绿", theme:"pine" }
+  };
+  window.pomeTextiles = textiles;
+  var backdrop = "theme";
   try {
     var savedMode = localStorage.getItem(modeKey);
     if (savedMode === "dark") mode = "dark";
     var savedTheme = localStorage.getItem(themeKey);
     if (savedTheme && validThemes[savedTheme]) theme = savedTheme;
-    if (localStorage.getItem("hly_backdrop") === "etles")
-      document.documentElement.dataset.backdrop = "etles";
+    var storedScene = localStorage.getItem("hly_backdrop");
+    if (Object.prototype.hasOwnProperty.call(textiles, storedScene)) backdrop = storedScene;
     var savedBg = localStorage.getItem(bgKey);
     if (savedBg === "off") mountains = "off";
     var savedMood = localStorage.getItem(moodKey);
     if (savedMood === "off") mood = "off";
     var savedLevel = localStorage.getItem(levelKey);
-    if (/^[123]$/.test(savedLevel)) level = savedLevel;
+    if (/^[1234]$/.test(savedLevel)) level = savedLevel;
     var savedGlass = localStorage.getItem(glassKey);
     if (savedGlass === "off") glass = "off";
     for (var key of ["motion", "transparency"]) {
@@ -42,7 +51,8 @@
   } catch (e) {}
   var root = document.documentElement;
   root.setAttribute("data-mode", mode);
-  root.setAttribute("data-theme", theme);
+  root.dataset.backdrop = backdrop;
+  root.setAttribute("data-theme", textiles[backdrop] ? textiles[backdrop].theme : theme);
   root.setAttribute("data-mountains", mountains);
   root.setAttribute("data-mood", mood);
   window.pomeGlass = { levelKey: levelKey, defaultLevel: defaultLevel };

@@ -42,6 +42,24 @@
   --sheen: .18;
   --glass-shadow: inset 0 1px var(--glass-highlight), 0 2px 7px rgba(var(--shade),.055);
 }
+:root[data-glass-level="2"] {
+  --density: .34;
+  --bar-density: .26;
+  --tile-density: .43;
+  --glass-blur: 0px;
+  --glass-refraction: 6;
+  --glass-saturation: 108%;
+  --sheen: .11;
+}
+:root[data-glass-level="4"] {
+  --density: .065;
+  --bar-density: .04;
+  --tile-density: .145;
+  --glass-blur: 0px;
+  --glass-refraction: 21;
+  --glass-saturation: 118%;
+  --sheen: .13;
+}
 :root[data-glass-level="3"] {
   --density: .13;
   --bar-density: .055;

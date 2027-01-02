@@ -22,6 +22,7 @@ import calendar_api
 import live
 import media
 import publishing
+import site_search
 import push
 import scheduled
 import spreadsheets
@@ -197,6 +198,7 @@ def create_app(root, demo=False, secure=True, *, storage=None, ntfy=None):
     app.include_router(anti_addiction.router)
     app.include_router(calendar_api.router)
     app.include_router(publishing.router)
+    app.include_router(site_search.router)
     app.include_router(scheduled.router)
     app.include_router(spreadsheets.router)
     app.include_router(media.router)

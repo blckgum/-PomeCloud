@@ -3,7 +3,10 @@
 // The deadline is the clock. The timeout only wakes the visible page to paint it.
 const PomeTimer = (() => {
   const fontKey = "hly_timer_font";
-  const fonts = { system: "系统", mono: "等宽", serif: "衬线" };
+  const fonts = {
+    bold: "经典粗体", system: "系统", round: "圆体", narrow: "窄体",
+    mono: "等宽", serif: "衬线", square: "机械方体", digital: "七段数码",
+  };
   let key = "";
   let page = null;
   let wake = 0;
@@ -14,7 +17,7 @@ const PomeTimer = (() => {
       const choice = localStorage.getItem(fontKey);
       if (Object.hasOwnProperty.call(fonts, choice)) return choice;
     } catch {}
-    return "system";
+    return "bold";
   }
 
   function fontOptions() {
@@ -26,12 +29,12 @@ const PomeTimer = (() => {
   function fontSettings() {
     const selected = font();
     return `<div class="setting-block">
-      <label class="setting-label" for="timer-font">翻页时钟字体</label>
-      <div class="timer-font-picker">
-        <select id="timer-font">
-          ${fontOptions()}
-        </select>
-        <span class="timer-digits" data-face="${selected}" aria-hidden="true">25:00</span>
+      <div class="setting-label" id="face-label">倒计时字体</div>
+      <div class="timer-face-grid" role="group" aria-labelledby="face-label">
+        ${Object.entries(fonts).map(([id,title]) =>
+          `<button type="button" data-face-choice="${id}" aria-pressed="${selected === id}">
+            <span class="timer-digits" data-face="${id}" aria-hidden="true">10:25:38</span>${title}
+          </button>`).join("")}
       </div>
     </div>`;
   }
@@ -40,8 +43,12 @@ const PomeTimer = (() => {
     if (!Object.hasOwnProperty.call(fonts, face)) return;
     try { localStorage.setItem(fontKey, face); }
     catch { notify("无法保存字体设置"); }
-    const sample = document.querySelector(".timer-digits");
+    const sample = document.querySelector(".timer-panel .timer-digits");
     if (sample) sample.dataset.face = face;
+    document.querySelectorAll("[data-face-choice]").forEach(b =>
+      b.setAttribute("aria-pressed", String(b.dataset.faceChoice === face)));
+    const picker = document.getElementById("timer-font");
+    if (picker) picker.value = face;
   }
 
   const maxSeconds = 180 * 60;
@@ -110,16 +117,6 @@ const PomeTimer = (() => {
     });
   }
 
-  function paintClock(now) {
-    const d = new Date(now);
-    const label = d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() +
-      "日  星期" + "日一二三四五六"[d.getDay()];
-    const caption = page.querySelector(".timer-status");
-    if (caption.textContent !== label) caption.textContent = label;
-    paint([d.getHours(), d.getMinutes(), d.getSeconds()].map(two).join(":"), "时分秒");
-    wake = setTimeout(sync, 1000 - now % 1000);
-  }
-
   function closeFocus() {
     if (!page?.classList.contains("timer-focus")) return;
     page.classList.remove("timer-focus");
@@ -153,9 +150,9 @@ const PomeTimer = (() => {
   }
 
   function switchMode(next) {
+    if (!["duration", "date"].includes(next)) return;
     mode = next;
     const date = next === "date";
-    page.classList.toggle("is-clock", next === "clock");
     page.classList.toggle("is-date", date);
     page.querySelectorAll("[data-calendar-mode]").forEach(b =>
       b.setAttribute("aria-pressed", String(b.dataset.calendarMode === mode)));
@@ -213,7 +210,6 @@ const PomeTimer = (() => {
       }
     }
     if (!page) return;
-    if (mode === "clock") return paintClock(now);
     if (mode === "date") return paintDate(now);
     const seconds = state.left;
     const running = !!state.end;
@@ -329,7 +325,6 @@ const PomeTimer = (() => {
       </button>
       <button type="button" class="timer-collapse" aria-label="退出全屏">退出全屏</button>
       <div class="timer-modes" role="group" aria-label="计时方式">
-        <button type="button" data-calendar-mode="clock">时钟</button>
         <button type="button" data-calendar-mode="duration">时长</button>
         <button type="button" data-calendar-mode="date">日期</button>
       </div>

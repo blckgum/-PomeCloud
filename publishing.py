@@ -716,14 +716,7 @@ def message(request: Request, payload: Message, db: DB, me: User):
     return {"id": fid}
 
 
-@router.get("/messages")
-def messages(
-    db: DB,
-    me: User,
-    before: ID | None = None,
-    pending: bool = False,
-    limit: int = Query(20, ge=1, le=50),
-):
+def message_list_query(me):
     student = me["role"] == "student"
     if student:
         sql = """SELECT f.id,f.title,f.body,f.created,f.reply_post,f.teacher,
@@ -743,6 +736,18 @@ def messages(
                  WHERE f.teacher=?"""
         args = [me["id"]]
     sql += " AND f.deleted=0"
+    return sql, args
+
+
+@router.get("/messages")
+def messages(
+    db: DB,
+    me: User,
+    before: ID | None = None,
+    pending: bool = False,
+    limit: int = Query(20, ge=1, le=50),
+):
+    sql, args = message_list_query(me)
     if pending:
         sql += " AND f.reply_post IS NULL"
     if before is not None:

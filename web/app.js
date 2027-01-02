@@ -105,7 +105,9 @@ function applyTheme(themeId, opts = {}) {
     THEME_PRESETS.find((t) => t.id === themeId) || THEME_PRESETS[0];
   if (opts.notify && currentTheme !== preset.id) pomeMotion.theme();
   currentTheme = preset.id;
-  document.documentElement.setAttribute("data-theme", preset.id);
+  if (opts.persist !== false && document.documentElement.dataset.backdrop !== "theme")
+    setBackdrop("theme");
+  applySceneTint();
   if (opts.persist !== false) {
     try {
       if (preset.id === "burgundy") localStorage.removeItem(THEME_KEY);
@@ -156,28 +158,52 @@ function applyMood(enabled, opts = {}) {
 }
 
 const BACKDROP_KEY = "hly_backdrop";
+function applySceneTint() {
+  const html = document.documentElement;
+  const scene = window.pomeTextiles[html.dataset.backdrop];
+  html.dataset.theme = scene?.theme || currentTheme;
+  html.toggleAttribute("data-silk", Boolean(scene));
+}
+
 function setBackdrop(value, save = true) {
-  const silk = value === "etles";
-  document.documentElement.dataset.backdrop = silk ? "etles" : "theme";
+  const silk = Object.prototype.hasOwnProperty.call(window.pomeTextiles, value);
+  document.documentElement.dataset.backdrop = silk ? value : "theme";
+  applySceneTint();
   if (save) {
     try {
       if (silk) localStorage.setItem(BACKDROP_KEY, value);
       else localStorage.removeItem(BACKDROP_KEY);
-    } catch { toast("背景仅在本次使用时生效"); }
+    } catch { toast("本次背景仅在当前页面生效"); }
   }
-  syncBackdropButtons();
+  updateThemeButtons();
+  updateModeButtons();
 }
 
 function syncBackdropButtons() {
-  document.querySelectorAll("[data-backdrop-choice]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.backdropChoice === document.documentElement.dataset.backdrop));
+  const value = document.documentElement.dataset.backdrop;
+  document.querySelectorAll("[data-backdrop-choice]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.backdropChoice === value));
   });
+  const description = document.getElementById("theme-desc-box");
+  if (description) description.hidden = value !== "theme";
+  const about = document.getElementById("silk-intro");
+  if (about) about.hidden = value === "theme";
+}
+
+function backdropChoices() {
+  const items = [["theme", "跟随主题"], ...Object.entries(window.pomeTextiles).map(([key, t]) => [key,t.title])];
+  return items.map(([id,name]) =>
+    `<button type="button" data-backdrop-choice="${id}">
+       <span aria-hidden="true" class="silk-thumb"></span>
+       <span>${name}</span>
+     </button>`).join("");
 }
 
 const glassLevels = {
   1: ["轻透", "静态透色和边缘高光，适合低内存平板。"],
-  2: ["柔光", "导航与弹窗使用小范围柔化，保留清晰的阅读底色。"],
+  2: ["清透", "中央清晰透光，导航边缘轻微折射，底色保留少量主题色。"],
   3: ["清透折射", "中央清晰透光，边缘保留高光。支持折射的设备会在边缘弯折背景。"],
+  4: ["全域", "导航、卡片、输入框和弹窗使用液态玻璃，触摸时高光跟随手指。"],
 };
 
 function syncGlassSlider() {
@@ -193,7 +219,7 @@ function syncGlassSlider() {
   const panel = control.closest(".glass-level-panel");
   panel.dataset.level = String(level);
   panel.classList.toggle("inactive", control.disabled);
-  panel.style.setProperty("--level-fill", (level - 1) * 50 + "%");
+  panel.style.setProperty("--level-fill", (level - 1) * 100 / (Object.keys(glassLevels).length - 1) + "%");
   $("#glass-level-value").textContent = title;
   $("#glass-level-hint").textContent = !glassEnabled
     ? "开启液态玻璃后可调节，已保留上次的档位。"
@@ -219,7 +245,7 @@ function glassSliderHtml() {
         <output id="glass-level-value" for="glass-level"></output>
       </div>
       <div class="glass-track">
-        <input type="range" min="1" max="3" step="1" id="glass-level" aria-describedby="glass-level-hint">
+        <input type="range" min="1" max="4" step="1" id="glass-level" aria-describedby="glass-level-hint">
       </div>
       <div class="glass-ticks" aria-hidden="true">
         ${Object.values(glassLevels).map((item) => `<span>${item[0]}</span>`).join("")}
@@ -551,7 +577,7 @@ function getAmbientMood(tsMs = Date.now()) {
 function updateThemeButtons() {
   $$('[data-action^="set-theme:"]').forEach((el) => {
     const id = el.dataset.action.split(":")[1];
-    const active = currentTheme === id;
+    const active = !document.documentElement.hasAttribute("data-silk") && currentTheme === id;
     el.classList.toggle("active", active);
     el.setAttribute("aria-checked", String(active));
   });
@@ -1734,6 +1760,9 @@ function shell(tab, body, opts = {}) {
         <div class="topbar-title"><b>${esc(titleText)}</b></div>
         <div class="space"></div>
         ${demo ? '<span class="demo-tag">演示</span>' : ""}
+        <button type="button" class="finder-entry" data-action="site-search" aria-label="全站搜索" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+          ${finderIcon}<span>搜索全站</span><kbd>Ctrl K</kbd>
+        </button>
         <button type="button" class="topbar-date topbar-date-btn" data-action="go:calendar" title="点击打开日历">${todayStr()}</button>
         ${btn("reload-page", icon("refresh"), "mode-btn reload-btn", 'aria-label="重新加载" title="重新加载"')}
         ${btn("mode", modeIcon(), "mode-btn")}
@@ -2624,6 +2653,70 @@ function countdownView() {
   pomeMotion.syncHorizontalPills(false);
 }
 
+// Keep only IDs on this device. The server rechecks event visibility on every home visit.
+function pinnedIds() {
+  if (!me) return [];
+  try {
+    const ids = JSON.parse(localStorage.getItem(userStoragePrefix("calendar_pins")));
+    if (Array.isArray(ids)) return [...new Set(ids.filter(id => Number.isSafeInteger(id) && id > 0))].slice(0,50);
+  } catch {}
+  return [];
+}
+
+function setPinned(id, on) {
+  if (!me || !Number.isSafeInteger(id) || id <= 0) return false;
+  const saved = new Set(pinnedIds());
+  if (on && saved.size >= 50 && !saved.has(id)) {
+    toast("首页最多显示 50 项，请先取消一项");
+    return false;
+  }
+  if (on) saved.add(id);
+  else saved.delete(id);
+  try {
+    localStorage.setItem(userStoragePrefix("calendar_pins"), JSON.stringify([...saved]));
+    return true;
+  } catch {
+    toast("无法保存，请检查浏览器存储权限");
+    return false;
+  }
+}
+
+async function loadPinnedEvents() {
+  const ids = pinnedIds();
+  if (!ids.length) return [];
+  try {
+    return await api("calendar?ids=" + ids.join(","));
+  } catch {
+    return null;
+  }
+}
+
+function homeEvents(list) {
+  if (list && !list.length) return "";
+  const today = todayYmd();
+  const ordered = (list || []).slice().sort((a,b) => {
+    const done = ev => (ev.end_date || ev.event_date) < today;
+    return Number(done(a)) - Number(done(b)) ||
+      (a.event_date + (a.event_time || "24:00")).localeCompare(b.event_date + (b.event_time || "24:00"));
+  });
+  return `<section class="card pin-agenda" aria-label="日历待办">
+    <header><h3>日历待办</h3><button type="button" class="pin-manage" data-action="go:calendar">打开日历 ${icon("arrow")}</button></header>
+    ${list ? ordered.map(ev => {
+      const end = ev.end_date || ev.event_date;
+      const current = ev.event_date <= today && end >= today;
+      const label = current ? "今天" : end < today ? "已过期" : ev.event_date.slice(5).replace("-", "/");
+      const link = current ? today : ev.event_date;
+      return `<div class="pin-row">
+        <button type="button" class="pin-open" data-action="go:calendar/${esc(link)}">
+          <strong>${esc(label)}</strong><span>${esc(ev.title)}
+          <small>${esc([ev.event_date, ev.event_time, ev.location].filter(Boolean).join(" · "))}</small></span>
+        </button>
+        <button type="button" class="pin-off" data-action="unpin:${ev.id}" aria-label="从首页移除 ${esc(ev.title)}" title="仅从首页移除">×</button>
+      </div>`;
+    }).join("") : '<small class="muted">日历待办暂时无法加载</small>'}
+  </section>`;
+}
+
 function renderCalendarPageInner() {
   if (!calSelectedDate) calSelectedDate = todayYmd();
   const [sy, sm, sd] = calSelectedDate.split("-").map(Number);
@@ -2632,6 +2725,7 @@ function renderCalendarPageInner() {
   const selTerm = CN_TERMS[calSelectedDate];
   const canPub = canPublishCalendar();
   const canAdd = Boolean(me);
+  const pinned = pinnedIds();
   const dayEvents = eventsOnDate(calSelectedDate, calEventsCache);
   const holBanner = (selHol || selTerm)
     ? `<div class="flex" style="gap:6px;flex-wrap:wrap;">
@@ -2652,6 +2746,9 @@ function renderCalendarPageInner() {
               <span class="cal-kind-tag">${esc(CAL_KIND_LABEL[ev.kind] || "活动")}</span>
               ${scopeText ? `<span class="cal-scope-tag${isSelf ? " is-self" : ""}">${esc(scopeText)}</span>` : ""}
               <b>${esc(ev.title)}</b>
+              <button type="button" class="cal-pick" data-action="pin-event:${ev.id}" aria-pressed="${pinned.includes(ev.id)}" aria-label="首页显示 ${esc(ev.title)}">
+                ${pinned.includes(ev.id) ? "✓ 首页已显示" : "显示在首页"}
+              </button>
             </div>
             <small class="muted">${esc(ev.event_date + timeText)}${ev.end_date ? " 至 " + esc(ev.end_date) : ""}${ev.location ? " · " + esc(ev.location) : ""}${ev.author_name ? " · " + esc(ev.author_name) : ""}</small>
             ${ev.note ? `<small class="cal-event-note">${esc(ev.note)}</small>` : ""}
@@ -2673,6 +2770,7 @@ function renderCalendarPageInner() {
   const formHtml = canAdd && calShowForm
     ? `<form id="cal-form" class="card stack" style="gap:10px;padding:14px;">
          <label>${canPub ? "待办/活动标题" : "个人待办内容"}<input name="title" maxlength="60" required placeholder="${canPub ? "例如：高二阶段考试 / 民族团结主题班会" : "例如：交数学作业 / 复习英语单词"}"></label>
+         <label class="check-row cal-home-check"><input type="checkbox" name="showOnHome">显示在我的首页</label>
          <div class="grid-2" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;">
            <label>开始日期<input name="event_date" type="date" required value="${esc(calSelectedDate)}"></label>
            <label>具体时间（选填）<input name="event_time" type="time"></label>
@@ -2792,7 +2890,8 @@ function bindCalForm() {
   if (calFormDraft) {
     for (const [k, v] of Object.entries(calFormDraft)) {
       const el = form.elements[k];
-      if (el && typeof v === "string") el.value = v;
+      if (el?.type === "checkbox") el.checked = v === "on";
+      else if (el && typeof v === "string") el.value = v;
     }
     calFormDraft = null;
   }
@@ -2824,6 +2923,7 @@ function bindCalForm() {
     if (subBtn) { subBtn.disabled = true; subBtn.textContent = "保存中…"; }
     try {
       const created = await api("calendar", payload, "POST");
+      if (form.elements.showOnHome.checked) setPinned(created.id, true);
       upsertEventIntoCache(created);
       calShowForm = false;
       calFormDraft = null;
@@ -3194,16 +3294,17 @@ async function home(rev, countsPromise = null) {
     { title: "首页" },
   );
 
-  const [, posts, other] = await Promise.all([
+  const [, posts, other, pinned] = await Promise.all([
     countsPromise || Promise.resolve(counts),
     api(student() ? "posts?state=todo&limit=5" : "posts?limit=5"),
     student()
       ? api("posts?kind=news&limit=4").catch((err) => (err.status === 403 ? { _blocked: true } : Promise.reject(err)))
       : api("messages?pending=true&limit=4"),
+    loadPinnedEvents(),
   ]);
   if (rev !== revision) return;
 
-  const bento = `<div class="bento-grid">
+  const bento = homeEvents(pinned) + `<div class="bento-grid">
     ${section(
       student() ? "我的待办" : "最近发布",
       student() ? "todo" : "posts",
@@ -3361,10 +3462,9 @@ function settingsView() {
       <div class="setting-block">
         <div class="setting-label">背景图案</div>
         <div class="silk-choices" role="group" aria-label="背景图案">
-          <button type="button" data-backdrop-choice="theme">跟随主题</button>
-          <button type="button" data-backdrop-choice="etles">艾德莱斯 · 米白丝绸</button>
+          ${backdropChoices()}
         </div>
-        <small class="muted">独立于主题颜色，随深浅模式切换。可在功能开关中隐藏背景。</small>
+        <p id="silk-intro" class="silk-intro" hidden>艾德莱斯是新疆的传统丝绸。织工先把经线按图案分段扎紧、染色，再织入纬线。染料沿丝线自然晕开，便形成了石榴花、菱形等纹样独特的羽状边缘。</p>
       </div>
       ${PomeTimer.fontSettings()}
 
@@ -6547,6 +6647,7 @@ async function adminChatView(rev) {
 
 /* ---------------- 路由 ---------------- */
 async function render() {
+  $("#site-search")?.close();
   stopUsageHeartbeat();
   stopAdminChatPoll();
   closeLightbox();
@@ -6606,7 +6707,13 @@ async function render() {
   if (page === "profile") return profile();
   if (page === "weather" || page === "daily") return weatherView(rev);
   if (page === "countdown") return countdownView();
-  if (page === "calendar") return calendarView(rev);
+  if (page === "calendar") {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(k)) {
+      calSelectedDate = k;
+      [calViewYear, calViewMonth] = k.split("-").map(Number);
+    }
+    return calendarView(rev);
+  }
   if (page === "scheduled" && (!student() || canPublish() || canNotifyIndividual())) return scheduledView(rev, k || "");
   if (page === "edit-schedule" && (!student() || canPublish() || canNotifyIndividual()) && /^\d+$/.test(k)) {
     const task = await api("scheduled-posts/" + k);
@@ -6709,9 +6816,173 @@ function updateTopbarScroll() {
   }
 }
 
+/* All dynamic hits come from the signed-in user's search endpoint. */
+const finderIcon = '<svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>';
+const searchKinds = {
+  all: "全部", news: "资讯", notice: "通知", tools: "填报",
+  message: "反馈", calendar: "日历", link: "功能",
+};
+
+function searchPages() {
+  const links = [
+    ["home","首页","待办 未读"], ["news","资讯","新闻 动态"],
+    ["notice","通知","公告 收件箱"], ["tools","填报工具","问卷 表单 填报"],
+    ["feedback","反馈","消息 回复 建议"], ["weather","天气","气温 穿衣建议"],
+    ["calendar","日历","日程 活动 待办"], ["countdown","倒计时","翻页 计时器 日期 计时"],
+    ["profile","个人中心","资料 账号"], ["settings","外观设置","主题 字体 壁纸 背景 丝绸 艾德莱斯 石榴红 靛青蓝 孔雀绿 米白丝绸"],
+    ["settings/features","功能开关","液态玻璃 档位 折射 透明度 动态效果"],
+    ["settings/about","关于石榴云","版本"],
+  ];
+  if (canPublish()) links.push(["posts","已发布","定时发布"]);
+  if (canManage()) links.push(["accounts","账号管理","用户 班级"]);
+  if (canModerate()) links.push(["moderation","信息管理","审核"]);
+  if (canAntiAddiction()) links.push(["anti-addiction","防沉迷管控","限时"]);
+  if (me.role === "admin") links.push(["admin-chat","管理员群聊","沟通"]);
+  return links;
+}
+
+function openSiteSearch() {
+  if (!me || me.must_change || $("#site-search") || $("dialog[open]")) return;
+  const owner = me.id;
+  const dialog = document.createElement("dialog");
+  dialog.className = "search-sheet";
+  dialog.id = "site-search";
+  dialog.setAttribute("aria-label","全站搜索");
+  dialog.innerHTML = `<div class="search-head">
+    <label>${finderIcon}<input type="search" autocomplete="off" maxlength="60" aria-label="全站搜索" placeholder="搜索通知、资讯、填报、反馈、日历…" autofocus></label>
+    <button type="button" class="search-close">取消</button>
+    </div>
+    <div class="search-scope" role="group" aria-label="筛选结果">
+      ${Object.entries(searchKinds).map(([key,label]) =>
+        `<button type="button" data-scope="${key}" aria-pressed="${key === "all"}">${label}</button>`).join("")}
+    </div>
+    <div class="search-list"></div>
+    <div class="search-note" role="status"></div>`;
+  document.body.appendChild(dialog);
+  const input = dialog.querySelector("input");
+  const list = dialog.querySelector(".search-list");
+  const note = dialog.querySelector(".search-note");
+  const pages = searchPages();
+  let timer, generation = 0, scope = "all", rows = [], pending = false, failed = false;
+  let targets = [];
+
+  function show() {
+    const q = input.value.trim().toLowerCase();
+    const byScope = scope === "all" ? rows : rows.filter(row => row.group === scope);
+    const pagesHere = pages.filter(([route,title,aliases]) =>
+      (scope === "all" || scope === "link") &&
+      (!q ? ["notice","tools","calendar","countdown","settings"].includes(route) :
+        (title + " " + aliases).toLowerCase().includes(q)));
+    const matches = pagesHere.map(([route,title]) => ({route,title,group:"link"}));
+    targets = q ? byScope.concat(matches) : matches;
+    list.innerHTML = (!q ? '<b class="search-heading">常用功能</b>' : "") + targets.map((hit,i) =>
+      `<button type="button" class="find-row" data-hit="${i}">
+        <span class="find-kind">${searchKinds[hit.group]}</span>
+        <span><b>${esc(hit.title)}</b>${hit.meta ? `<small>${esc(hit.meta)}</small>` : ""}</span>
+        ${icon("arrow")}
+      </button>`).join("");
+    note.textContent = pending ? "正在搜索…" : failed ? "校园内容暂时无法加载，仍可搜索功能。" :
+      !q ? "仅搜索你有权查看的内容" : !targets.length ? "没有匹配结果，试试更短的关键词" :
+      "显示 " + targets.length + " 条结果";
+    list.scrollTop = 0;
+  }
+
+  function refresh() {
+    clearTimeout(timer);
+    const seq = ++generation;
+    const q = input.value.trim();
+    rows = [];
+    failed = false;
+    pending = !!q && scope !== "link";
+    show();
+    if (!pending) return;
+    timer = setTimeout(async () => {
+      try {
+        const data = await api("search", {q});
+        if (seq !== generation || !dialog.open || me?.id !== owner) return;
+        rows = data.map(row => {
+          const feedback = row.kind === "message";
+          const calendar = row.kind === "calendar";
+          const group = ["form","survey"].includes(row.kind) ? "tools" : row.kind;
+          const route = calendar ? "calendar/" + row.date : feedback ?
+            "message/" + row.id + "/feedback" : "detail/" + row.id + "/" + group;
+          return {route, group, title:row.title, meta:calendar ? row.date :
+            [row.publisher, row.created && date(row.created)].filter(Boolean).join(" · ")};
+        });
+      } catch {
+        if (generation !== seq) return;
+        failed = true;
+      }
+      if (generation !== seq || !dialog.open || me?.id !== owner) return;
+      pending = false;
+      show();
+    }, 300);
+  }
+
+  function visit(row) {
+    if (!row || owner !== me?.id) return;
+    dialog.close();
+    go(row.route);
+  }
+
+  input.addEventListener("input", e => {
+    if (!e.isComposing) refresh();
+  });
+  input.addEventListener("compositionend", refresh);
+  input.addEventListener("keydown", e => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "ArrowDown" || e.key === "Enter") {
+      e.preventDefault();
+      if (e.key === "ArrowDown") list.querySelector("button")?.focus();
+      else if (!pending) visit(targets[0]);
+    }
+  });
+  list.addEventListener("keydown", e => {
+    if (!["ArrowUp","ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const button = e.target.closest("button");
+    if (e.key === "ArrowDown") button?.nextElementSibling?.focus();
+    else if (button?.previousElementSibling?.matches("button")) button.previousElementSibling.focus();
+    else input.focus({preventScroll:true});
+  });
+  dialog.addEventListener("click", e => {
+    if (e.target.closest(".search-close")) return dialog.close();
+    const filter = e.target.closest("[data-scope]");
+    if (filter) {
+      const last = scope;
+      scope = filter.dataset.scope;
+      dialog.querySelectorAll("[data-scope]").forEach(b => b.setAttribute("aria-pressed",String(b===filter)));
+      pomeMotion.syncHorizontalPills(true);
+      if (last === "link" || scope === "link") refresh();
+      else show();
+    }
+    const hit = e.target.closest("[data-hit]");
+    if (hit) visit(targets[Number(hit.dataset.hit)]);
+  });
+  dialog.addEventListener("close", () => {
+    clearTimeout(timer);
+    generation++;
+    document.body.classList.remove("finding");
+    dialog.remove();
+  }, {once:true});
+  attachDialogOutsideDismissFallback(dialog);
+  show();
+  dialog.showModal();
+  document.body.classList.add("finding");
+  pomeMotion.syncHorizontalPills(false);
+  input.focus({preventScroll:true});
+}
+document.addEventListener("keydown", e => {
+  if (me && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !me.must_change) {
+    e.preventDefault();
+    openSiteSearch();
+  }
+});
+
 async function action(el) {
   const [key, ...rest] = el.dataset.action.split(":");
   const value = rest.join(":");
+  if (key === "site-search") return openSiteSearch();
   if (key === "reload-page") {
     el.classList.add("is-spinning");
     location.reload();
@@ -6819,6 +7090,21 @@ async function action(el) {
     rerenderCalendarSlot(false);
     return;
   }
+  if (key === "pin-event" || key === "unpin") {
+    const id = Number(value);
+    const on = key === "pin-event" && !pinnedIds().includes(id);
+    if (!setPinned(id, on)) return;
+    if (key === "unpin") {
+      const section = el.closest(".pin-agenda");
+      el.closest(".pin-row")?.remove();
+      if (!section.querySelector(".pin-row")) section.remove();
+    } else {
+      el.setAttribute("aria-pressed", String(on));
+      el.textContent = on ? "✓ 首页已显示" : "显示在首页";
+    }
+    toast(on ? "已添加到首页" : "已从首页移除，日历中保留");
+    return;
+  }
   if (key === "cal-del") {
     const ok = await confirmActionModal({
       title: "删除日历待办/活动",
@@ -6828,6 +7114,7 @@ async function action(el) {
     });
     if (!ok) return;
     await api("calendar/" + value, null, "DELETE");
+    if (pinnedIds().includes(Number(value))) setPinned(Number(value), false);
     removeEventFromCache(value);
     rerenderCalendarSlot(true);
     loadCalendarMonth(calViewYear, calViewMonth, true).catch(() => {});
@@ -7542,6 +7829,8 @@ async function busy(button, fn) {
 }
 
 root.addEventListener("click", (e) => {
+  const face = e.target.closest("[data-face-choice]");
+  if (face) return PomeTimer.setFont(face.dataset.faceChoice);
   const scene = e.target.closest("[data-backdrop-choice]");
   if (scene) {
     if (!mountainsEnabled) applyMountains(true);
@@ -7843,7 +8132,7 @@ window.addEventListener("storage", (e) => {
     }
   }
   if (e.key === window.pomeGlass.levelKey || e.key === null) {
-    setGlassLevel(/^[123]$/.test(e.newValue) ? e.newValue : window.pomeGlass.defaultLevel, false);
+    setGlassLevel(/^[1234]$/.test(e.newValue) ? e.newValue : window.pomeGlass.defaultLevel, false);
   }
   if (e.key === GLASS_KEY || e.key === null) {
     applyGlass(getSavedGlass(), { persist: false, notify: false });

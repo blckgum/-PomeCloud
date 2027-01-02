@@ -33,12 +33,18 @@
   }
 
   function install() {
-    if (root.dataset.glass !== "on" || root.dataset.glassLevel !== "3" ||
+    if (root.dataset.glass !== "on" || !["2", "3", "4"].includes(root.dataset.glassLevel) ||
         root.dataset.transparency === "reduce" ||
         !window.CSS?.supports("backdrop-filter", "url(#pome-lens)") ||
-        !window.SVGFEDisplacementMapElement || document.getElementById(id)) return;
+        !window.SVGFEDisplacementMapElement) return;
     const scale = Number(getComputedStyle(root).getPropertyValue("--glass-refraction"));
     if (!scale) return;
+    const current = document.getElementById(id);
+    if (current) {
+      current.querySelectorAll("feDisplacementMap").forEach((node, i) =>
+        node.setAttribute("scale", String(scale + i * .9)));
+      return;
+    }
     const normal = map();
     if (!normal) return;
     const defs = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -61,14 +67,17 @@
   // A narrow, static highlight at rest. No per-frame filter updates.
   const prefersStill = window.matchMedia("(prefers-reduced-motion: reduce)");
   function reflect(event) {
-    const lens = event.target.closest(".glass-sample > div, .daily-seg button.active, .timer-modes");
-    if (!lens || root.dataset.glassLevel !== "3" || root.dataset.glass !== "on" ||
+    const lens = event.target.closest(".glass-sample > div, .daily-seg button.active, .timer-modes, .finder-entry, #site-search, .search-scope button, .search-head label, .metric-card, .quick-tile, .card");
+    if (!lens || !["2", "3", "4"].includes(root.dataset.glassLevel) || root.dataset.glass !== "on" ||
         root.dataset.motion === "reduce" || root.dataset.transparency === "reduce" ||
         prefersStill.matches) return;
+    if (lens.matches(".card,.metric-card,.quick-tile") && root.dataset.glassLevel !== "4") return;
     const rect = lens.getBoundingClientRect();
     if (!rect.width) return;
     const fraction = (event.clientX - rect.left) / rect.width;
-    lens.style.setProperty("--gloss-x", Math.round(100 * fraction) + "%");
+    const x = Math.round(100 * fraction) + "%";
+    lens.style.setProperty("--gloss-x", x);
+    if (root.dataset.glassLevel === "4") lens.style.setProperty("--shine-x", x);
   }
   document.addEventListener("pointermove", reflect, { passive: true });
   document.addEventListener("pointerdown", reflect, { passive: true });

@@ -3,8 +3,7 @@ const pomeMotion = (() => {
   const reduced = () =>
     root.dataset.motion === "reduce" ||
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // 液态玻璃仅响应应用内“减少动态效果”开关，避免 Windows 关闭系统动画时静默锁死
-  const sideReduced = () => root.dataset.motion === "reduce";
+  const sideReduced = reduced;
   const sideGlassActive = () =>
     root.dataset.glass === "on" && root.dataset.transparency !== "reduce";
 
@@ -213,7 +212,7 @@ const pomeMotion = (() => {
   }
 
   function ensurePillFilterMarkup() {
-    if (!sideGlassActive() || !document.body) return;
+    if (!sideGlassActive() || !document.body || root.dataset.glassLevel === "1") return;
     if (!document.getElementById("hly-liquid-svg")) {
       const wrap = document.createElement("div");
       wrap.innerHTML = `<svg id="hly-liquid-svg" aria-hidden="true" style="position:fixed;width:0;height:0;overflow:hidden;pointer-events:none;">
@@ -231,11 +230,13 @@ const pomeMotion = (() => {
     if (track.classList.contains("tabs")) return "tabs";
     if (track.classList.contains("mode-segmented")) return "mode-segmented";
     if (track.classList.contains("timer-modes")) return "timer-modes";
+    if (track.classList.contains("search-scope")) return "search-scope";
+    if (track.classList.contains("search-scope")) return "search-scope";
     return "hpill";
   }
 
   function applyHorizontalKubeFilter(track, pill, w, h) {
-    if (!isChromiumEngine() || !sideGlassActive() || !pill || w < 24 || h < 16) return;
+    if (!isChromiumEngine() || !sideGlassActive() || root.dataset.glassLevel === "1" || !pill || w < 24 || h < 16) return;
     ensurePillFilterMarkup();
     const defs = document.querySelector("#hly-liquid-svg > defs");
     if (!defs) return;
@@ -244,7 +245,7 @@ const pomeMotion = (() => {
     const prefix = `hly-khp-${slug}`;
     const rw = Math.round(w);
     const rh = Math.round(h);
-    const key = `${rw}x${rh}`;
+    const key = `${rw}x${rh}x${root.dataset.glassLevel}`;
 
     if (hLastFilterKey.get(slug) === key && document.getElementById(filterId)) {
       pill.style.webkitBackdropFilter = `url(#${filterId})`;
@@ -270,7 +271,7 @@ const pomeMotion = (() => {
     if (!filter) {
       const tmp = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       tmp.innerHTML = buildKubeFilterMarkup(filterId, prefix, maps.w, maps.h, maps.maxDisp, {
-        stdDev: isBottomNav ? 1.2 : 0,
+        stdDev: 0,
         saturate: isBottomNav ? 1.35 : 1.65,
         dispersion: isBottomNav ? 0.1 : 0.14,
       });
@@ -306,7 +307,7 @@ const pomeMotion = (() => {
   }
 
   function applyPillKubeFilter(pill, w, h) {
-    if (!sideGlassActive() || !pill || w < 24 || h < 16) return;
+    if (!sideGlassActive() || root.dataset.glassLevel === "1" || !pill || w < 24 || h < 16) return;
     ensurePillFilterMarkup();
     const filter = document.getElementById("hly-kube-pill");
     if (!filter) return;
@@ -359,8 +360,8 @@ const pomeMotion = (() => {
     const rw = Math.round(r.width);
     const rh = Math.round(r.height);
     if (rw < 80 || rh < 24) return;
-    const stdDev = level === "2" ? 2.2 : 0;
-    const key = `${rw}x${rh}x${stdDev}`;
+    const stdDev = 0;
+    const key = `${rw}x${rh}x${level}`;
     if (key === lastTopbarKey && document.getElementById("hly-kube-topbar")) {
       tb.classList.add("has-liquid-svg");
       return;
@@ -371,8 +372,8 @@ const pomeMotion = (() => {
     const maps = generateKubeGlassMaps(rw, rh, Math.min(28, rh * 0.5), 11, {
       ior: 1.48,
       thicknessFactor: 1.15,
-      minDisp: 11,
-      maxDisp: 15,
+      minDisp: level === "2" ? 5 : level === "4" ? 15 : 11,
+      maxDisp: level === "2" ? 8 : level === "4" ? 22 : 15,
       maxCanvasW: 512,
     });
     const oldFilter = document.getElementById("hly-kube-topbar");
@@ -808,12 +809,12 @@ const pomeMotion = (() => {
   }
 
   // ---------------- 全站横向分段/标签/底栏统一液态玻璃引擎 ----------------
-  const H_TRACK_SEL = ".bottom-nav, .daily-seg, .tabs, .mode-segmented, .timer-modes";
+  const H_TRACK_SEL = ".bottom-nav, .daily-seg, .tabs, .mode-segmented, .timer-modes, .search-scope";
   const hStates = new WeakMap();
   const lastTrackBox = new Map();
   let hDragBound = false;
 
-  function isClockTrack(track) {
+  function isFocusTrack(track) {
     return (
       track.classList.contains("timer-modes") &&
       Boolean(track.closest(".timer-panel.timer-focus"))
@@ -830,6 +831,8 @@ const pomeMotion = (() => {
     }
     if (track.classList.contains("mode-segmented")) return "mode-segmented";
     if (track.classList.contains("timer-modes")) return "timer-modes";
+    if (track.classList.contains("search-scope")) return "search-scope";
+    if (track.classList.contains("search-scope")) return "search-scope";
     return "";
   }
 
@@ -844,7 +847,7 @@ const pomeMotion = (() => {
   }
 
   function getActiveTrackItem(track, items) {
-    if (track.classList.contains("timer-modes")) {
+    if (track.classList.contains("timer-modes") || track.classList.contains("search-scope")) {
       return items.find((el) => el.getAttribute("aria-pressed") === "true") || null;
     }
     return items.find((el) => el.classList.contains("active")) || null;
@@ -923,7 +926,7 @@ const pomeMotion = (() => {
 
   function stepHSpring(track, st, ts) {
     const pill = track.querySelector(":scope > .h-liquid-pill");
-    if (!track.isConnected || !pill || !sideGlassActive() || isClockTrack(track)) {
+    if (!track.isConnected || !pill || !sideGlassActive() || isFocusTrack(track)) {
       st.raf = 0;
       return;
     }
@@ -1003,7 +1006,7 @@ const pomeMotion = (() => {
   function syncHorizontalPill(track, animate = true) {
     if (!track) return;
     let pill = track.querySelector(":scope > .h-liquid-pill");
-    if (!sideGlassActive() || isClockTrack(track)) {
+    if (!sideGlassActive() || isFocusTrack(track)) {
       track.classList.remove("has-h-pill", "is-pill-dragging");
       if (pill) {
         pill.style.opacity = "0";
@@ -1121,7 +1124,7 @@ const pomeMotion = (() => {
       (e) => {
         if (!sideGlassActive() || (e.pointerType === "mouse" && e.button !== 0)) return;
         const track = e.target.closest?.(H_TRACK_SEL);
-        if (!track || isClockTrack(track) || !track.classList.contains("has-h-pill")) return;
+        if (!track || isFocusTrack(track) || !track.classList.contains("has-h-pill")) return;
         const pill = track.querySelector(":scope > .h-liquid-pill");
         const items = getTrackItems(track);
         if (!pill || items.length < 2) return;
