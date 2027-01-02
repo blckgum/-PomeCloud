@@ -845,8 +845,10 @@ def get_message(fid: ID, db: DB, me: User):
     can_mod = me["role"] == "admin" or user_perms(me).get("moderate")
     student = me["role"] == "student"
     sql = """SELECT f.id,f.student,f.teacher,f.title,f.body,f.created,f.reply_post,
-             u.name,u.grade,u.room,t.name AS teacher_name,t.role AS teacher_role,p.body AS reply
+             u.name,u.grade,u.room,t.name AS teacher_name,t.role AS teacher_role,p.body AS reply,
+             pa.role AS reply_author_role,pa.name AS reply_author_name,p.created AS reply_created
              FROM feedback f LEFT JOIN posts p ON p.id=f.reply_post
+             LEFT JOIN users pa ON pa.id=p.author
              JOIN users t ON t.id=f.teacher
              JOIN users u ON """
     sql += "u.id=f.teacher" if student else "u.id=f.student"

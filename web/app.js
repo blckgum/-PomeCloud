@@ -1428,30 +1428,53 @@ function go(page) {
   else location.hash = page;
 }
 
-function goBack(fallback = "home") {
-  while (navHistory.length) {
-    const prev = navHistory.pop();
-    if (!prev || prev === currentRoute) continue;
-    if (me && prev === "login") continue;
-    if (!canPublish() && !canNotifyIndividual() && prev.startsWith("create/")) continue;
-    if (!canManage() && prev === "accounts") continue;
-    if (!canAntiAddiction() && prev === "anti-addiction") continue;
-    if ((!me || me.role !== "admin") && prev === "admin-chat") continue;
-    isGoingBack = true;
-    go(prev);
-    return;
+const TOP_LEVEL_PAGES = new Set([
+  "home",
+  "news",
+  "notice",
+  "tools",
+  "feedback",
+  "weather",
+  "moderation",
+  "admin-chat",
+  "accounts",
+  "anti-addiction",
+  "settings",
+]);
+
+function resolveTopLevelPage(fallback = "home") {
+  if (!me) return "login";
+  const raw = String(fallback || "home").trim().replace(/^#/, "");
+  const parts = raw.split("/").filter(Boolean);
+  let head = parts[0] || "home";
+  if ((head === "detail" || head === "message") && parts[2]) {
+    head = parts[2];
   }
-  const target = fallback || (me ? "home" : "login");
+  if (head === "daily" || head === "calendar" || head === "countdown") {
+    head = "weather";
+  }
+  if (head === "accounts" && !canManage()) return "home";
+  if (head === "moderation" && !canModerate()) return "home";
+  if (head === "anti-addiction" && !canAntiAddiction()) return "home";
+  if (head === "admin-chat" && me.role !== "admin") return "home";
+  return TOP_LEVEL_PAGES.has(head) ? head : "home";
+}
+
+function goBack(fallback = "home") {
+  const target = resolveTopLevelPage(fallback);
+  navHistory = [];
   isGoingBack = true;
   go(target);
 }
 
 /* ---------------- 页面骨架 (持久化侧栏/顶栏/底栏，切页仅更新内容区，避免闪烁与重排) ---------------- */
 function syncNavActive(tab) {
+  let navChanged = false;
   for (const nav of $$(".side-nav, .bottom-nav")) {
     const next = Array.from(nav.children).find(el => (el.dataset.navKey || el.dataset.bnavKey) === tab);
     const old = nav.querySelector("[aria-current=page]");
     if (next === old) continue;
+    navChanged = true;
     pomeMotion.moveCapsule(old, next);
     if (old) {
       old.classList.remove("active", "slide-lens");
@@ -1461,6 +1484,10 @@ function syncNavActive(tab) {
       next.classList.add("active");
       next.setAttribute("aria-current", "page");
     }
+  }
+  const sidePill = document.querySelector(".side-nav .side-liquid-pill");
+  if (navChanged || !sidePill || sidePill.style.opacity === "0") {
+    pomeMotion.syncSidePill(navChanged);
   }
 }
 
@@ -1578,12 +1605,18 @@ function shell(tab, body, opts = {}) {
     }
 
     const sheet = existingShell.querySelector(".sheet");
+    let prevRoute = "";
     if (sheet) {
       sheet.classList.toggle("is-chat-sheet", tab === "admin-chat");
       const inner = sheet.querySelector(".sheet-inner");
-      if (inner) pomeMotion.page(inner, body, currentRoute);
+      if (inner) {
+        prevRoute = inner.dataset.route || "";
+        pomeMotion.page(inner, body, currentRoute);
+      }
     }
-    window.scrollTo(0, 0);
+    if (window.scrollY > 0 && prevRoute.split("/")[0] !== currentRoute.split("/")[0]) {
+      window.scrollTo(0, 0);
+    }
     updateModeButtons();
     updateTopbarScroll();
     updateNetBar();
@@ -1725,6 +1758,7 @@ function shell(tab, body, opts = {}) {
   updateTopbarScroll();
   updateNetBar();
   syncChoicePills();
+  pomeMotion.syncSidePill(false);
 }
 
 /* ---------------- 列表行组件 ---------------- */
@@ -2587,6 +2621,7 @@ function countdownView() {
   const body = `<div class="stack">${dailySegHtml("countdown")}${PomeTimer.markup()}</div>`;
   shell("weather", body, { title: "日常", back: "home" });
   PomeTimer.mount($(".timer-panel"));
+  pomeMotion.syncHorizontalPills(false);
 }
 
 function renderCalendarPageInner() {
@@ -4458,6 +4493,12 @@ async function message(id, back, rev) {
       .catch(() => {});
   }
   const isAdminFeedback = m.teacher_role === "admin";
+  const replyRole = m.reply_author_role || m.teacher_role;
+  const replyBadgeText = replyRole === "admin" ? "管理员回复" : "老师回复";
+  const replyMeta = [
+    m.reply_author_name || m.teacher_name || "",
+    m.reply_created ? date(m.reply_created, true) : "",
+  ].filter(Boolean).join(" · ");
   const canRecallMsg = Boolean(me && (m.student === me.id || student() || (isAdminFeedback ? me.role === "admin" : canModerate())));
   const canRecallReply = Boolean(me && m.reply && (m.teacher === me.id || (isAdminFeedback ? me.role === "admin" : canModerate())));
   const replyDraft = !student() && !m.reply ? loadDraft("reply:" + id) : null;
@@ -4491,7 +4532,10 @@ async function message(id, back, rev) {
     m.reply
       ? `<section class="card stack">
            <div class="flex" style="justify-content:space-between;">
-             <span class="badge feedback">老师回复</span>
+             <div class="flex">
+               <span class="badge feedback">${replyBadgeText}</span>
+               ${replyMeta ? `<span class="muted">${esc(replyMeta)}</span>` : ""}
+             </div>
              ${canRecallReply ? btn("recall-reply:" + m.id, "撤回回复", "soft") : ""}
            </div>
            <p class="body">${esc(m.reply)}</p>
@@ -4506,7 +4550,7 @@ async function message(id, back, rev) {
              : ""
          }`
       : student()
-        ? `<div class="card">${empty("等待老师回复", "老师回复后将在通知和反馈中提醒你")}</div>`
+        ? `<div class="card">${empty(isAdminFeedback ? "等待管理员回复" : "等待老师回复", isAdminFeedback ? "管理员回复后将在通知和反馈中提醒你" : "老师回复后将在通知和反馈中提醒你")}</div>`
         : `<form class="card stack" id="reply" data-id="${m.id}" data-draft-scope="reply:${id}">
              ${replyDraft ? `<div class="draft-banner" id="draft-banner"><span>已恢复上次回复草稿（${formatDraftTime(replyDraft.at)}）</span>${btn("discard-draft:reply:" + id, "清空草稿", "link")}</div>` : ""}
              <label>回复学生<textarea name="body" required maxlength="10000" placeholder="输入回复内容..."></textarea></label>
@@ -6544,6 +6588,15 @@ async function render() {
     );
   }
   if (about) return aboutView();
+  if (root.querySelector(".shell") && me && !me.must_change) {
+    const navTab =
+      ["weather", "daily", "calendar", "countdown"].includes(page)
+        ? "weather"
+        : ["home", "news", "notice", "tools", "feedback", "moderation", "accounts", "anti-addiction", "admin-chat", "settings"].includes(page || "home")
+          ? (page || "home")
+          : "";
+    if (navTab) syncNavActive(navTab);
+  }
   if (page === "settings") {
     if (k === "features") return featureSwitchesView();
     return settingsView();
@@ -6577,9 +6630,6 @@ async function render() {
   }
   if (page === "detail" && /^\d+$/.test(k)) return detail(k, back, rev);
   if (page === "message" && /^\d+$/.test(k)) return message(k, back, rev);
-  if (root.querySelector(".shell") && ["home", "news", "notice", "tools", "feedback", "weather", "admin-chat"].includes(page || "home")) {
-    syncNavActive(page || "home");
-  }
   const countsPromise = api("home")
     .then((c) => {
       counts = c;
@@ -7500,6 +7550,10 @@ root.addEventListener("click", (e) => {
   const el = e.target.closest("[data-action]");
   if (el) {
     if (el.matches("a[data-action]")) e.preventDefault();
+    if (el.matches(".nav-btn")) {
+      Promise.resolve(action(el)).catch((err) => toast(err.message));
+      return;
+    }
     busy(el, () => action(el));
     return;
   }
