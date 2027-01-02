@@ -60,7 +60,7 @@
     border-radius: 28px;
   }
   [data-glass="on"] :is(.topbar,.bottom-nav,dialog.hly-dialog,dialog.confirm-dialog) {
-    background: var(--reflection),rgba(var(--glass-tint),.84);
+    background: var(--reflection),rgba(var(--glass-tint),var(--bar-density));
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   }
@@ -106,8 +106,8 @@
     box-shadow: var(--lens);
   }
   /* No nested backdrop reads inside the dock, toolbar or modal. */
-  .has-lens[data-glass="on"] .sidebar .nav-btn.active::before,
-  .has-lens[data-glass="on"] :is(.hero-weather-rail,.login-weather-strip) {
+  .has-lens[data-glass="on"][data-glass-level="3"]:not([data-transparency="reduce"]) .sidebar .nav-btn.active::before,
+  .has-lens[data-glass="on"][data-glass-level="3"]:not([data-transparency="reduce"]) :is(.hero-weather-rail,.login-weather-strip) {
     backdrop-filter: url("#pome-lens") blur(2px) saturate(var(--glass-saturation));
   }
   [data-glass="on"] .login-card { border-radius: 32px }
@@ -122,7 +122,7 @@
   }
   [data-glass="on"] :is(.metric-card,.quick-tile) {
     border-radius: 19px;
-    background: var(--reflection),rgba(var(--surface),.81);
+    background: var(--reflection),rgba(var(--surface),var(--tile-density));
   }
   [data-glass="on"] :is(.metric-card,.quick-tile):hover { border-color: var(--primary-border) }
   [data-glass="on"] :is(.mode-seg-btn.active,.daily-seg button.active,.cal-ym-month-btn.active,.cal-ym-year-btn.active,.tabs button.active,.choice-pill.is-checked,
@@ -158,4 +158,104 @@
   html[data-glass="on"] { scroll-padding-bottom: calc(90px + env(safe-area-inset-bottom)) }
   [data-glass="on"] .workspace { padding-bottom: calc(88px + env(safe-area-inset-bottom)) }
   [data-glass="on"] .login-card { border-radius: 24px }
+}
+
+@media screen {
+  html[data-glass="on"][data-glass-level="1"] :is(.topbar,.bottom-nav,dialog[open]) {
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+  .glass-level-panel {
+    --level-fill:50%;
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    padding:16px 18px;
+    border-radius:18px;
+    background:var(--bg-surface-subtle,var(--bg-surface));
+    border:1px solid var(--border-color);
+  }
+  .glass-level-head,.glass-ticks { display:flex; justify-content:space-between; align-items:center; gap:8px }
+  .glass-level-head label { font-weight:650; font-size:15px; margin:0 }
+  .glass-level-head output {
+    color:var(--primary-on-container);
+    background:var(--primary-container);
+    font-size:13px; font-weight:650; border-radius:20px;
+    padding:6px 12px; font-variant-numeric:tabular-nums
+  }
+  .glass-ticks { color:var(--text-secondary); font-size:13px }
+  .glass-ticks span { flex:1 }
+  .glass-ticks span:nth-child(2) { text-align:center }
+  .glass-ticks span:last-child { text-align:right }
+  .glass-level-panel[data-level="1"] .glass-ticks span:first-child,
+  .glass-level-panel[data-level="2"] .glass-ticks span:nth-child(2),
+  .glass-level-panel[data-level="3"] .glass-ticks span:last-child { color:var(--primary); font-weight:700 }
+  #glass-level {
+    -webkit-appearance:none; appearance:none;
+    width:100%; min-width:0; height:52px; margin:3px 0; padding:0;
+    background:transparent; box-shadow:none; border:none;
+    accent-color:var(--primary); cursor:pointer; touch-action:pan-y;
+  }
+  #glass-level:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
+  #glass-level::-webkit-slider-runnable-track {
+    height:8px; border-radius:20px;
+    background:linear-gradient(to right,var(--primary) var(--level-fill),var(--border-color) var(--level-fill));
+    box-shadow:inset 0 1px 2px rgba(var(--shade),.11)
+  }
+  #glass-level::-webkit-slider-thumb {
+    -webkit-appearance:none;
+    width:34px; height:28px; margin-top:-10px; border-radius:18px;
+    background:var(--bg-surface); border:1px solid var(--border-color);
+    box-shadow:0 1px 5px rgba(var(--shade),.21);
+    transition:transform 135ms ease-out;
+  }
+  html[data-glass=on]:not([data-transparency=reduce]) #glass-level::-webkit-slider-thumb {
+    background:var(--reflection),rgba(var(--surface),.92);
+    box-shadow:var(--lens); border-color:var(--glass-border)
+  }
+  html:not([data-motion=reduce]) #glass-level:enabled:active::-webkit-slider-thumb { transform:scale(1.1,1.05) }
+  #glass-level::-moz-range-thumb { width:34px; height:28px; border-radius:16px; background:var(--bg-surface); border:1px solid var(--primary-border) }
+  #glass-level::-moz-range-track { height:8px; border-radius:12px; background:var(--border-color) }
+  #glass-level::-moz-range-progress { background:var(--primary); height:8px; border-radius:12px }
+  #glass-level:disabled { opacity:.54; cursor:default }
+  .glass-level-panel.inactive output { color:var(--text-secondary); background:var(--bg-surface) }
+  #glass-level-hint { display:block; margin-top:10px; line-height:1.6 }
+}
+@media (prefers-reduced-motion:reduce) {
+  html #glass-level:enabled:active::-webkit-slider-thumb { transform:none!important; transition:none }
+}
+
+/* Existing scene asset gives the slider a real edge and background to refract. */
+.glass-sample {
+  position:relative;
+  display:flex;
+  min-height:92px;
+  padding:20px 12%;
+  margin-top:14px;
+  align-items:center;
+  justify-content:center;
+  background:var(--mountain-img) center 67% / cover no-repeat,var(--bg-canvas);
+  border-radius:16px;
+  overflow:hidden;
+}
+[data-mountains=off] .glass-sample {
+  background:linear-gradient(125deg,var(--primary-container) 46%,var(--primary) 46%);
+}
+.glass-sample > div {
+  display:flex; flex:1; align-items:center; justify-content:space-between;
+  gap:10px; max-width:320px; min-height:52px; padding-inline:20px;
+  color:var(--text-primary); font-size:14px;
+  background:var(--bg-surface); border-radius:28px;
+}
+.glass-sample span { color:var(--text-secondary); font-size:13px }
+html[data-glass=on]:not([data-transparency=reduce]) .glass-sample > div {
+  background:var(--reflection),rgba(var(--glass-tint),var(--glass-opacity));
+  border:1px solid var(--glass-border);
+  box-shadow:var(--lens);
+}
+html[data-glass=on][data-glass-level="2"]:not([data-transparency=reduce]) .glass-sample > div {
+  -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
+}
+html.has-lens[data-glass=on][data-glass-level="3"]:not([data-transparency=reduce]) .glass-sample > div {
+  backdrop-filter:url("#pome-lens") blur(2px) saturate(var(--glass-saturation));
 }

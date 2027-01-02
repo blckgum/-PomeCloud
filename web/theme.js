@@ -4,6 +4,9 @@
   var bgKey = "hly_mountains";
   var moodKey = "hly_mood";
   var glassKey = "hly_glass";
+  var levelKey = glassKey + "_level";
+  var defaultLevel = 2;
+  var level = String(defaultLevel);
   var validThemes = {
     burgundy: 1,
     tianshan: 1,
@@ -26,6 +29,8 @@
     if (savedBg === "off") mountains = "off";
     var savedMood = localStorage.getItem(moodKey);
     if (savedMood === "off") mood = "off";
+    var savedLevel = localStorage.getItem(levelKey);
+    if (/^[123]$/.test(savedLevel)) level = savedLevel;
     var savedGlass = localStorage.getItem(glassKey);
     if (savedGlass === "off") glass = "off";
     for (var key of ["motion", "transparency"]) {
@@ -38,6 +43,8 @@
   root.setAttribute("data-theme", theme);
   root.setAttribute("data-mountains", mountains);
   root.setAttribute("data-mood", mood);
+  window.pomeGlass = { levelKey: levelKey, defaultLevel: defaultLevel };
+  root.setAttribute("data-glass-level", level);
   root.setAttribute("data-glass", glass);
   var cs = document.querySelector('meta[name="color-scheme"]');
   if (cs) cs.setAttribute("content", mode === "dark" ? "dark only" : "light only");

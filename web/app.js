@@ -155,6 +155,60 @@ function applyMood(enabled, opts = {}) {
   }
 }
 
+const glassLevels = {
+  1: ["轻透", "静态透色和边缘高光，适合低内存平板。"],
+  2: ["柔光", "导航与弹窗使用小范围柔化，保留清晰的阅读底色。"],
+  3: ["折射", "选中胶囊和天气控件增加边缘折射，支持时生效。"],
+};
+
+function syncGlassSlider() {
+  const control = $("#glass-level");
+  if (!control) return;
+  const html = document.documentElement;
+  const level = Number(html.dataset.glassLevel);
+  const [title, hint] = glassLevels[level] || glassLevels[2];
+  const reduced = html.dataset.transparency === "reduce";
+  control.disabled = !glassEnabled || reduced;
+  control.value = String(level);
+  control.setAttribute("aria-valuetext", level + " 档，" + title);
+  const panel = control.closest(".glass-level-panel");
+  panel.dataset.level = String(level);
+  panel.classList.toggle("inactive", control.disabled);
+  panel.style.setProperty("--level-fill", (level - 1) * 50 + "%");
+  $("#glass-level-value").textContent = level + " / 3  ·  " + title;
+  $("#glass-level-hint").textContent = !glassEnabled
+    ? "开启液态玻璃后可调节，已保留上次的档位。"
+    : reduced ? "减少透明度已开启，当前使用实色表面。关闭该选项后恢复所选档位。"
+    : hint;
+}
+
+function setGlassLevel(level, persist = true) {
+  if (!Object.keys(glassLevels).includes(String(level))) return;
+  document.documentElement.dataset.glassLevel = String(level);
+  syncGlassSlider();
+  if (persist) {
+    try { localStorage.setItem(window.pomeGlass.levelKey, String(level)); }
+    catch { toast("本次调整仅在当前页面生效"); }
+  }
+}
+
+function glassSliderHtml() {
+  return `<section class="glass-level-panel" aria-label="液态玻璃档位">
+    <div class="glass-level-head">
+      <label for="glass-level">玻璃强度</label>
+      <output id="glass-level-value" for="glass-level"></output>
+    </div>
+    <div class="glass-sample" aria-hidden="true">
+      <div><b>石榴云</b><span>今天</span></div>
+    </div>
+    <input type="range" min="1" max="3" step="1" id="glass-level" aria-describedby="glass-level-hint">
+    <div class="glass-ticks" aria-hidden="true">
+      ${Object.values(glassLevels).map((item) => `<span>${item[0]}</span>`).join("")}
+    </div>
+    <small class="muted" id="glass-level-hint"></small>
+  </section>`;
+}
+
 function getSavedGlass() {
   try {
     return localStorage.getItem(GLASS_KEY) !== "off";
@@ -208,7 +262,7 @@ const FEATURE_SWITCHES = [
     id: "glass",
     action: "toggle-glass",
     title: "液态玻璃",
-    desc: "为导航、天气与操作控件添加曲面高光和轻微折射",
+    desc: "统一调节导航、天气与操作控件的玻璃质感",
     get: () => glassEnabled,
     set: (v, o) => applyGlass(v, o),
     def: true,
@@ -487,6 +541,7 @@ function updateThemeButtons() {
       if (st) st.textContent = on ? s.onText : s.offText;
     });
   });
+  syncGlassSlider();
   const fsSummary = $("#feature-switches-summary");
   if (fsSummary) fsSummary.textContent = featureSwitchesSummaryText();
   const descBox = $("#theme-desc-box");
@@ -3282,7 +3337,8 @@ function featureSwitchesView() {
         <span class="switch-state-text">${on ? s.onText : s.offText}</span>
         <span class="switch-track" aria-hidden="true"><i class="switch-thumb"></i></span>
       </button>
-    </div>`;
+    </div>
+    ${s.id === "glass" ? glassSliderHtml() : ""}`;
   }).join("");
   const body = `
   <div class="settings-single-wrap">
@@ -6591,6 +6647,7 @@ async function action(el) {
   }
   if (key === "reset-feature-switches") {
     FEATURE_SWITCHES.forEach((s) => s.set(s.def, { notify: false, persist: true }));
+    setGlassLevel(window.pomeGlass.defaultLevel);
     toast("已恢复全部功能开关默认设置");
     return;
   }
@@ -7414,6 +7471,7 @@ root.addEventListener("submit", (e) => {
 });
 
 root.addEventListener("change", async (e) => {
+  if (e.target.id === "glass-level") return setGlassLevel(e.target.value);
   const el = e.target;
   try {
     if (el.name === "files" && el.closest("#publish")) {
@@ -7572,7 +7630,10 @@ function scheduleDraftSave(form) {
 }
 
 let timer;
+// Dragging updates the shared CSS tokens. Persist only on a committed change.
+
 root.addEventListener("input", (e) => {
+  if (e.target.id === "glass-level") return setGlassLevel(e.target.value, false);
   if (["search", "find", "mod-search", "aa-search"].includes(e.target.id)) {
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -7674,6 +7735,9 @@ window.addEventListener("storage", (e) => {
     if (e.key === "hly_" + id || e.key === null) {
       FEATURE_SWITCHES.find(s => s.id === id).set(e.newValue === "reduce", { persist: false });
     }
+  }
+  if (e.key === window.pomeGlass.levelKey || e.key === null) {
+    setGlassLevel(/^[123]$/.test(e.newValue) ? e.newValue : window.pomeGlass.defaultLevel, false);
   }
   if (e.key === GLASS_KEY || e.key === null) {
     applyGlass(getSavedGlass(), { persist: false, notify: false });

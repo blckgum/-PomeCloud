@@ -26,7 +26,8 @@
   }
 
   function install() {
-    if (root.dataset.glass !== "on" || root.dataset.transparency === "reduce" ||
+    if (root.dataset.glass !== "on" || root.dataset.glassLevel !== "3" ||
+        root.dataset.transparency === "reduce" ||
         !window.CSS?.supports("backdrop-filter", "url(#pome-lens)") ||
         !window.SVGFEDisplacementMapElement || document.getElementById(id)) return;
     const scale = Number(getComputedStyle(root).getPropertyValue("--glass-refraction"));
@@ -48,6 +49,6 @@
     document.body.append(defs);
     root.classList.add("has-lens");
   }
-  new MutationObserver(install).observe(root, {attributeFilter: ["data-glass", "data-transparency"]});
+  new MutationObserver(install).observe(root, {attributeFilter: ["data-glass", "data-glass-level", "data-transparency"]});
   install();
 })();

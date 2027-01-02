@@ -1,9 +1,17 @@
 :root {
+  --day: 248,249,252;
+  --night: 30,31,37;
+  --ink: 34,36,44;
+  --accent: 147,156,178;
+  --glint: 222,235,255;
+  --density: .68;
+  --bar-density: .86;
+  --tile-density: .83;
   --glass-tint: var(--day);
   --glass-opacity: var(--density);
-  --glass-blur: 11px;
-  --glass-saturation: 138%;
-  --glass-refraction: 10;
+  --glass-blur: 6px;
+  --glass-saturation: 116%;
+  --glass-refraction: 0;
   --glass-highlight: rgba(255,255,255,.91);
   --glass-edge-light: rgba(var(--glint),.6);
   --glass-border: rgba(255,255,255,.78);
@@ -24,10 +32,28 @@
     inset 0 -2px 3px rgba(var(--ink),.13), 0 0 0 1px rgba(var(--accent),.16),
     0 3px 8px rgba(var(--shade),.12);
 }
+/* Material levels, shared across all palettes. */
+:root[data-glass-level="1"] {
+  --density: .81;
+  --bar-density: .97;
+  --tile-density: .94;
+  --glass-blur: 0px;
+  --glass-saturation: 100%;
+  --sheen: .18;
+  --glass-shadow: inset 0 1px var(--glass-highlight), 0 2px 7px rgba(var(--shade),.055);
+}
+:root[data-glass-level="3"] {
+  --density: .58;
+  --bar-density: .8;
+  --tile-density: .76;
+  --glass-blur: 10px;
+  --glass-refraction: 10;
+  --glass-saturation: 130%;
+  --sheen: .49;
+}
 :root[data-mode="dark"] {
   --glass-tint: var(--night);
   --glass-opacity: calc(var(--density) + .13);
-  --glass-saturation: 116%;
   --glass-highlight: rgba(var(--glint),.26);
   --glass-edge-light: rgba(var(--glint),.09);
   --glass-border: rgba(var(--glint),.14);
@@ -37,7 +63,9 @@
   --surface: var(--night);
 }
 :root[data-transparency="reduce"] {
-  --glass-opacity: .98;
+  --bar-density: 1;
+  --tile-density: 1;
+  --glass-opacity: 1;
   --glass-blur: 0px;
   --glass-refraction: 0;
   --surface: var(--glass-tint);
